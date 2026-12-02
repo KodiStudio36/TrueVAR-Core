@@ -1,5 +1,5 @@
 import asyncio, httpx
-from datetime import datetime
+from datetime import datetime, timezone
 
 from typing import Optional
 
@@ -93,6 +93,14 @@ class FirebaseSyncPlugin(BasePlugin):
     show whether the save worked. The same event carries one analysis doc
     per athlete per poomsae (with the silent timeline), written to
         sports/{sport_id}/disciplines/{discipline_id}/performances/{matchId}_{n}_{corner}
+
+    KYORUGI performances: the fight and each round are marked with the
+    Stream Clock (core_context["stream_clock"]) on scoreboard.START_FIGHT
+    (the sensor test while READY, or the first clock tick — a few seconds
+    before the action) and scoreboard.START_ROUND. After a WIN is archived,
+    one doc per athlete is written to the same collection,
+        performances/{tournamentId}_{matchId}_{corner}
+    (see _save_kyorugi_performances), and the match doc gets `video`.
     """
 
     def __init__(self, core_context: dict, logger):
@@ -107,6 +115,12 @@ class FirebaseSyncPlugin(BasePlugin):
         self._discipline_id: Optional[str] = None
 
         self._last_match_id: Optional[str] = None
+        # Kyorugi: latest scoreboard state (the parser's live dict) and the
+        # Stream Clock marks of each fight: {match_id: {"fight": mark,
+        # "rounds": {n: mark}}}.
+        self._live_state: dict = {}
+        self._video_marks: dict = {}
+        self._background: set = set()
 
         self._push_count = 0
         self._history_count = 0
@@ -159,6 +173,8 @@ class FirebaseSyncPlugin(BasePlugin):
             self._subscriptions = [
                 ("scoreboard.stable_update", self._on_stable_update),
                 ("scoreboard.WIN", self._on_win),
+                ("scoreboard.START_FIGHT", self._on_fight_start),
+                ("scoreboard.START_ROUND", self._on_round_start),
                 ("poomsae.FINAL_RESULTS", self._on_poomsae_result),
             ]
             bus.subscribe_many(self._subscriptions)
@@ -191,6 +207,7 @@ class FirebaseSyncPlugin(BasePlugin):
         if not self._tournament_id or not data:
             return
 
+        self._live_state = data
         match_id = data.get("match_id")
         is_new_match = match_id and match_id != self._last_match_id
 
@@ -233,7 +250,40 @@ class FirebaseSyncPlugin(BasePlugin):
             self.logger.warning("FirebaseSync: WIN event with no match_id — skipping archive.")
             return
 
-        await self._archive_match(match_id, data)
+        marks = self._video_marks.pop(str(match_id), None)
+        await self._archive_match(match_id, data, marks)
+
+    # ------------------------------------------------------------------ kyorugi video marks
+
+    def _mark(self):
+        clock = self.core_context.get("stream_clock")
+        return clock.mark() if clock is not None else None
+
+    async def _on_fight_start(self, data=None) -> None:
+        """scoreboard.START_FIGHT — once per fight (no payload; the match
+        is the one the last stable_update was about)."""
+        match_id = self._live_state.get("match_id")
+        if not match_id:
+            return
+        marks = self._video_marks.setdefault(str(match_id), {"fight": None, "rounds": {}})
+        if marks["fight"] is None:
+            marks["fight"] = self._mark()
+        # Fights that never got a WIN (cancelled, reloaded) don't pile up.
+        for key in list(self._video_marks)[:-5]:
+            del self._video_marks[key]
+
+    async def _on_round_start(self, data=None) -> None:
+        """scoreboard.START_ROUND — the clock started (round 1, or the next
+        round after a break). First start of each round only."""
+        match_id = self._live_state.get("match_id")
+        if not match_id:
+            return
+        marks = self._video_marks.setdefault(str(match_id), {"fight": None, "rounds": {}})
+        n = int(self._live_state.get("round") or 1)
+        if n not in marks["rounds"]:
+            marks["rounds"][n] = self._mark()
+        if marks["fight"] is None:
+            marks["fight"] = marks["rounds"][n]
 
     # ------------------------------------------------------------------ poomsae
 
@@ -400,7 +450,7 @@ class FirebaseSyncPlugin(BasePlugin):
                 match_id=match_id,
             )
 
-    async def _archive_match(self, match_id: str, state: dict) -> None:
+    async def _archive_match(self, match_id: str, state: dict, marks: Optional[dict] = None) -> None:
         if not self._sport_id or not self._discipline_id:
             self.logger.warning(
                 "FirebaseSync: no sport/discipline context — skipping history save."
@@ -482,7 +532,119 @@ class FirebaseSyncPlugin(BasePlugin):
             self.logger.error("FirebaseSync: save_match_state (history) failed", exception=exc)
             return  # don't trigger processing on a write we know failed
 
+        # Performances wait for the video marks to resolve — in the
+        # background, so medals / bracket propagation aren't held up.
+        self._spawn(self._save_kyorugi_performances(doc_id, state, existing if is_bracket_managed else None, marks))
+
         await self._trigger_result_processing(doc_id)
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _resolve_kyorugi_video(self, marks: Optional[dict]) -> tuple[Optional[dict], dict]:
+        """(video of the fight, {round: video}) from its Stream Clock marks."""
+        clock = self.core_context.get("stream_clock")
+        if not marks or clock is None:
+            return None, {}
+        round_marks = {n: m for n, m in (marks.get("rounds") or {}).items() if m is not None}
+        fight_mark = marks.get("fight")
+        keys = list(round_marks) + (["fight"] if fight_mark is not None else [])
+        values = await asyncio.gather(
+            *[clock.resolve(round_marks[k]) for k in round_marks],
+            *([clock.resolve(fight_mark)] if fight_mark is not None else []),
+            return_exceptions=True,
+        )
+        resolved = {k: v for k, v in zip(keys, values) if isinstance(v, dict)}
+        fight = resolved.pop("fight", None)
+        rounds = resolved
+        # START_FIGHT fires on the sensor test, which can happen long
+        # before the fight — then round 1's start is the better link.
+        r1 = rounds.get(1)
+        if r1 and (fight is None or (fight.get("id") == r1.get("id") and r1["t"] - fight["t"] > 45)):
+            fight = r1
+        return fight, rounds
+
+    async def _save_kyorugi_performances(self, doc_id: str, state: dict,
+                                         bracket: Optional[dict], marks: Optional[dict]) -> None:
+        """
+        One analysis doc per athlete of a finished kyorugi fight:
+            sports/{sport}/disciplines/{discipline}/performances/{doc_id}_{corner}
+        Same collection and core fields as the poomsae ones (results.
+        build_performances). Identity (entryId, athleteIds, club…) comes
+        from the bracket doc when the match is bracket-managed — the
+        scoreboard only knows names — so only those link to an athlete.
+            rounds   per round fought: points, opponentPoints, penalties,
+                     punch, trunk, head, rotation_trunk, rotation_head, hits
+                     (sensor hits over the hit level), video {id, t}
+            video    {id, t}: where the fight starts in the court's YouTube
+                     video (also merged into the match doc)
+        """
+        try:
+            video, round_videos = await self._resolve_kyorugi_video(marks)
+            bracket = bracket or {}
+            rounds_fought = max(1, int(state.get("round") or 1))
+            win = (state.get("win") or "").lower() or None
+            start_time = state.get("start_time")
+            docs = []
+            for color in ("blue", "red"):
+                other = "red" if color == "blue" else "blue"
+                live = state.get(color) or {}
+                known = bracket.get(color) or {}
+                opponent = bracket.get(other) or {}
+                rounds = []
+                other_points = (state.get(other) or {}).get("points") or []
+                for i, r in enumerate((live.get("points") or [])[:rounds_fought]):
+                    entry = {"round": i + 1, **{k: r.get(k) for k in (
+                        "points", "penalties", "punch", "trunk", "head",
+                        "rotation_trunk", "rotation_head", "hits")}}
+                    if i < len(other_points):
+                        entry["opponentPoints"] = (other_points[i] or {}).get("points")
+                    if round_videos.get(i + 1):
+                        entry["video"] = round_videos[i + 1]
+                    rounds.append(entry)
+                athlete = {k: known.get(k) for k in ("entryId", "name", "clubId", "clubName", "country", "athleteIds")}
+                athlete["name"] = athlete.get("name") or live.get("name")
+                athlete["country"] = athlete.get("country") or live.get("flag3")
+                docs.append(_prune({
+                    "performanceId": f"{doc_id}_{color}",
+                    "matchId": doc_id,
+                    "tournamentId": self._tournament_id,
+                    "tournamentName": getattr(self._tournament, "title", None),
+                    "courtId": self._court_id,
+                    "categoryCode": bracket.get("categoryCode") or state.get("category"),
+                    "roundPhase": bracket.get("roundPhase"),
+                    "displayNumber": bracket.get("displayNumber") or state.get("match_id"),
+                    "corner": color,
+                    "athlete": athlete,
+                    "opponentEntryId": opponent.get("entryId"),
+                    "opponentName": opponent.get("name") or (state.get(other) or {}).get("name"),
+                    "won": (win == color) if win in ("blue", "red") else None,
+                    "win": win,
+                    "win_type": state.get("win_type"),
+                    "win_score": state.get("win_score"),
+                    "roundsFought": rounds_fought,
+                    "rounds": rounds,
+                    "hitLevel": state.get("hitLevel"),
+                    "startedAt": start_time,
+                    "video": video,
+                    "completedAt": datetime.now(timezone.utc).isoformat(),
+                }))
+
+            if video:
+                # Straight merge — save_match_state would re-stamp end_time.
+                firestore_db = self.core_context["db"].firestore_db
+                ref = (firestore_db.collection("sports").document(self._sport_id)
+                       .collection("disciplines").document(self._discipline_id)
+                       .collection("matches").document(doc_id))
+                await asyncio.to_thread(ref.set, {"video": video}, merge=True)
+            await self._save_performances(self._sport_id, self._discipline_id, docs)
+            self.logger.info("FirebaseSync: kyorugi performances saved", doc_id=doc_id,
+                             video=f"{video['id']}&t={video['t']}" if video else None)
+        except Exception as exc:
+            self._last_error = str(exc)
+            self.logger.error("FirebaseSync: saving kyorugi performances failed", exception=exc, doc_id=doc_id)
 
     async def _trigger_result_processing(self, doc_id: str, sport_id: Optional[str] = None,
                                          discipline_id: Optional[str] = None) -> Optional[dict]:

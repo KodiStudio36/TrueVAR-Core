@@ -85,10 +85,6 @@ PROCESSED_EVENT = "firebase_sync.match_processed"
 # (judge slot reconciliation, the "all judges submitted" check). If that
 # read fails, nothing is written anywhere until a later read succeeds —
 # see _load_settings / _retry_settings_load.
-#
-# video_sync_url / video_sync_secret are deliberately NOT persisted here:
-# the secret must never be written to RTDB. They come only from the
-# framework's own settings store.
 PERSISTED_SETTINGS = (
     "poomsae_seconds", "freestyle_seconds", "para_seconds", "judge_count", "scoring_method",
     "restart_deduction", "penalty_deduction",
@@ -429,12 +425,6 @@ class PoomsaeControlSettings(BaseModel):
     # Results to Category Results, when those run automatically.
     final_results_delay: int = Field(5, ge=0, le=300)
     category_results_delay: int = Field(8, ge=0, le=300)
-    # YouTube position of every poomsae (see _fetch_video_position): the
-    # server's POST /api/youtube/stream-position, authenticated with the
-    # same X-Internal-Secret as the Cloud Functions calls. Empty secret =
-    # video sync off. Framework settings only — never persisted to RTDB.
-    video_sync_url: str = Field("http://localhost:8001/api/youtube/stream-position")
-    video_sync_secret: str = Field("")
 
 
 class PenaltyPayload(BaseModel):
@@ -539,7 +529,6 @@ class PoomsaeControlPlugin(BasePlugin):
         # stage entries, timer, restart, penalties, every judge score change
         # seen in RTDB. Saved with the performance docs on Final Results.
         self.timeline = None
-        self._video_tasks: list[asyncio.Task] = []
         self._bus_subscriptions: list[tuple] = []
         # Livestream publishing (see _live_loop).
         self._live_task: Optional[asyncio.Task] = None
@@ -736,7 +725,6 @@ class PoomsaeControlPlugin(BasePlugin):
     async def on_settings_changed(self, new_settings: PoomsaeControlSettings) -> None:
         # Note: the PERSISTED_SETTINGS fields come from RTDB (the panel);
         # a change to them in the dashboard form is superseded on restart.
-        # video_sync_* take effect from here.
         self.logger.info(f"[{self.name}] settings changed — reloading match schedule.")
         await self.stop()
         await self.start()
@@ -1186,10 +1174,14 @@ class PoomsaeControlPlugin(BasePlugin):
         if stage in STAGE_TO_ROUND_KEY and self.timeline is not None:
             started_iso = datetime.now(timezone.utc).isoformat()
             self.timeline.start_round(results_round_key, _now_ms(), started_iso)
-            # Where this poomsae is in the court's YouTube video — asked in
-            # the background so the stage click never waits on the network.
-            self._video_tasks.append(asyncio.create_task(
-                self._fetch_video_position(self.timeline, results_round_key, started_iso)))
+            # Where this poomsae is in the court's YouTube video (Stream
+            # Clock) — marked now, asked in the background so the stage
+            # click never waits on the network, resolved on Final Results.
+            # Re-entering the stage keeps the first mark, like t0/startedAt.
+            round_ = self.timeline.rounds[results_round_key]
+            clock = self.core_context.get("stream_clock")
+            if clock is not None and round_.get("videoMark") is None:
+                round_["videoMark"] = clock.mark()
 
         if stage == "final_results":
             await self._safe_record_category_result(live)
@@ -1261,54 +1253,23 @@ class PoomsaeControlPlugin(BasePlugin):
         return None
 
     # ── YouTube position of each poomsae ─────────────────────────────────
-    async def _fetch_video_position(self, timeline, round_key: str, started_iso: str, retry: bool = False) -> None:
-        """
-        Asks the server where this court's YouTube live video is right
-        now (POST /api/youtube/stream-position) and keeps {id, t} on the
-        timeline round; saved on Final Results with the match (first
-        poomsae) and each performance doc. If the server can't be reached
-        the round is marked pending and asked again on Final Results with
-        `at` = when the poomsae started.
-        """
-        settings = self._settings()
-        round_ = timeline.rounds.get(round_key)
-        if round_ is None or not settings.video_sync_secret or not settings.video_sync_url:
-            return
-        body = {"tournamentId": self.tournament_id, "courtId": self.court_id}
-        if retry:
-            body["at"] = started_iso
-        try:
-            import httpx
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.post(settings.video_sync_url, json=body,
-                                         headers={"X-Internal-Secret": settings.video_sync_secret})
-                resp.raise_for_status()
-                data = resp.json()
-            # Re-entering the stage started a newer attempt — keep the newest.
-            if round_.get("startedAt") != started_iso and not retry:
-                return
-            if data.get("t") is not None and data.get("videoId"):
-                round_["video"] = {"id": data["videoId"], "t": int(data["t"])}
-                round_.pop("videoPending", None)
-            else:
-                round_["videoPending"] = started_iso  # broadcast not live yet
-        except Exception as exc:
-            round_["videoPending"] = started_iso
-            self.logger.info(f"[{self.name}] stream position request failed (will retry on Final Results): {exc}")
-
     async def _settle_video_positions(self) -> None:
-        """Before saving results: wait for in-flight requests, then re-ask
-        for any poomsae whose request failed."""
-        pending = [t for t in self._video_tasks if not t.done()]
-        if pending:
-            await asyncio.wait(pending, timeout=8)
-        self._video_tasks = [t for t in self._video_tasks if not t.done()]
-        if self.timeline is None:
+        """Before saving results: resolve every poomsae's Stream Clock mark
+        (waits for its request, re-asks if it failed) into round["video"]
+        = {id, t}, saved with the match (first poomsae) and each
+        performance doc."""
+        clock = self.core_context.get("stream_clock")
+        if self.timeline is None or clock is None:
             return
-        retries = [self._fetch_video_position(self.timeline, key, r["videoPending"], retry=True)
-                   for key, r in self.timeline.rounds.items() if r.get("videoPending") and not r.get("video")]
-        if retries:
-            await asyncio.wait([asyncio.create_task(c) for c in retries], timeout=10)
+        rounds = [r for r in self.timeline.rounds.values() if r.get("videoMark") is not None]
+
+        async def _one(r):
+            video = await clock.resolve(r["videoMark"])
+            if video:
+                r["video"] = video
+
+        if rounds:
+            await asyncio.wait([asyncio.create_task(_one(r)) for r in rounds], timeout=12)
 
     def _track(self, code: str, corner: Optional[str] = None, value=None) -> None:
         """One operator event into the live poomsae's timeline (see
@@ -1878,7 +1839,7 @@ class PoomsaeControlPlugin(BasePlugin):
                 "scores": self._scores_view(live, judges_registry or {}),
                 "categoryMatches": self._category_matches(),
                 "judgesRegistry": judges_registry,
-                "settings": self._settings().model_dump(exclude={"video_sync_secret"}),
+                "settings": self._settings().model_dump(),
                 # False while the court's settings couldn't be read from
                 # RTDB — the values in "settings" are defaults then.
                 "settingsLoaded": self._settings_loaded,
@@ -1962,7 +1923,7 @@ class PoomsaeControlPlugin(BasePlugin):
                 await self._save_persisted_settings(values)
                 if self.live_match_id:
                     await self._sync_auto()
-            return {"ok": True, "settings": self._settings().model_dump(exclude={"video_sync_secret"})}
+            return {"ok": True, "settings": self._settings().model_dump()}
 
         def _require_live():
             if not self.live_match_id:
@@ -2079,8 +2040,7 @@ class PoomsaeControlPlugin(BasePlugin):
 
         @router.post("/settings")
         async def update_settings(payload: dict):
-            # Only the panel-managed fields — video_sync_* (the panel never
-            # sends them) keep coming from the framework settings. A field
+            # Only the panel-managed fields. A field
             # the panel doesn't send (e.g. para_seconds from an older
             # panel.html) KEEPS its current value instead of falling back
             # to the default.
@@ -2098,7 +2058,7 @@ class PoomsaeControlPlugin(BasePlugin):
                 if self.live_match_id:
                     await self._sync_auto()
             await self._reconcile_judge_slots()
-            return {"ok": True, "settings": self._settings().model_dump(exclude={"video_sync_secret"})}
+            return {"ok": True, "settings": self._settings().model_dump()}
 
         @router.post("/reload")
         async def reload():

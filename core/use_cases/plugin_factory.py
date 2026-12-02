@@ -6,6 +6,7 @@ from plugins.core.ivr.plugin import IVRPlugin
 from plugins.bout_cntrl.livestream_extension.plugin import BoutCntrlLivestreamExtension
 from plugins.core.livestream.plugin import LivestreamCorePlugin
 from plugins.core.shuttle_xpress.plugin import ShuttleXpressPlugin
+from plugins.core.stream_clock.plugin import StreamClockPlugin
 from plugins.poomsae.external_screen.plugin import PoomsaeExternalScreenPlugin
 from plugins.poomsae.livestream_extension.plugin import PoomsaeLivestreamExtension
 from plugins.poomsae.poomsae.plugin import PoomsaeControlPlugin
@@ -62,7 +63,9 @@ class PluginFactory:
         """Determines exactly which plugins need to boot for this tournament."""
         
         # 1. Base Layer: GStreamer handles the hardware for everything
-        stack = [GStreamerCorePlugin, FirebaseSyncPlugin] # FirebaseSyncPlugin
+        # StreamClockPlugin: YouTube video position of every performance
+        # (core_context["stream_clock"]) — before the plugins that mark.
+        stack = [GStreamerCorePlugin, FirebaseSyncPlugin, StreamClockPlugin]
 
         if provider == DAEDO:
             stack.append(IVRPlugin)

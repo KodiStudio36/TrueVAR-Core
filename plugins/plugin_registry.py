@@ -15,6 +15,7 @@ _PLUGIN_MODULES: Dict[str, str] = {
     "GStreamerCorePlugin":           "plugins.core.gstreamer_core.plugin",
     "PipelineDiagnosticsPlugin":     "plugins.core.diagnostics.plugin",
     "FirebaseSyncPlugin":            "plugins.core.firebase_sync.plugin",
+    "StreamClockPlugin":             "plugins.core.stream_clock.plugin",
     "LivestreamCorePlugin":          "plugins.core.livestream.plugin",
     "IVRPlugin":                     "plugins.core.ivr.plugin",
     "ShuttleXpressPlugin":           "plugins.core.shuttle_xpress.plugin",
