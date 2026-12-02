@@ -140,6 +140,11 @@ zram-size = ram
 compression-algorithm = zstd
 EOF
 
+# Slovak QWERTZ as the X11 default. `setxkbmap sk` in the i3 config only reaches
+# keyboards present at login; one behind the USB hub appears seconds later (or
+# reconnects after a hub reset) and would otherwise fall back to `us`.
+sudo localectl set-x11-keymap sk pc105+inet "" terminate:ctrl_alt_bksp
+
 sudo timedatectl set-timezone Europe/Bratislava
 sudo timedatectl set-ntp true
 sudo systemctl enable systemd-timesyncd.service
