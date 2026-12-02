@@ -53,29 +53,32 @@ class AICameramanExtension(BaseGStreamerExtension):
 
     def get_raw_branches(self, settings) -> dict[int, str]:
         frame = self.width * self.height * 3 // 2
-        sink = (f"shmsink socket-path={self.raw_socket} wait-for-connection=false "
+        i = self.source_index
+        # Element names cam<N>_aiq1 / cam<N>_aiq2 / cam<N>_ai_raw are probed by the
+        # Pipeline Diagnostics plugin (frames + leaky-queue drops on the AI branch).
+        sink = (f"shmsink name=cam{i}_ai_raw socket-path={self.raw_socket} wait-for-connection=false "
                 f"shm-size={frame * 32} sync=false async=false")
         if self.decoder == "cpu":
             # Frames are already in normal memory: only I420 -> NV12 (and a resize if the
             # camera is not 1080p). 16 frames of slack ride out keyframe stalls / bursts.
             return {
-                self.source_index: (
-                    "queue max-size-buffers=16 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
+                i: (
+                    f"queue name=cam{i}_aiq1 max-size-buffers=16 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
                     "videoconvert ! videoscale ! "
                     f"video/x-raw,format=NV12,width={self.width},height={self.height} ! "
-                    "queue max-size-buffers=16 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
+                    f"queue name=cam{i}_aiq2 max-size-buffers=16 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
                     f"{sink}"
                 )
             }
         return {
-            self.source_index: (
+            i: (
                 # 3 VA surfaces + 8 system-memory frames of slack: a keyframe arrives late
                 # and the next frames burst in right behind it; a 1-frame queue dropped
                 # one frame per keyframe (= a visible skip every second with a 1 s GOP).
-                "queue max-size-buffers=3 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
+                f"queue name=cam{i}_aiq1 max-size-buffers=3 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
                 "vapostproc ! "
                 f"video/x-raw,format=NV12,width={self.width},height={self.height} ! "
-                "queue max-size-buffers=16 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
+                f"queue name=cam{i}_aiq2 max-size-buffers=16 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
                 f"{sink}"
             )
         }

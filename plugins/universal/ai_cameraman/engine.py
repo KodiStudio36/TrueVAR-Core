@@ -246,8 +246,12 @@ class AICameramanEngine:
                       "input_gaps": 0,          # frames missing BEFORE the renderer (camera/decoder/core)
                       "input_gaps_last_10s": 0,
                       "max_input_gap_ms": 0.0,
+                      "max_input_gap_10s_ms": 0.0,
                       "late_frames": 0,         # frames the renderer finished after their slot
-                      "max_render_ms": 0.0}
+                      "max_render_ms": 0.0,
+                      "underruns": 0,           # output holes: a frame was due but none had arrived
+                      "timeline_resets": 0,     # PLL saw a >1 s jump: delay buffer thrown away
+                      "frames_discarded": 0}    # frames lost by those resets
         self._gap_times: deque = deque()
 
     # ------------------------------------------------------------------ lifecycle
@@ -369,7 +373,7 @@ class AICameramanEngine:
                 gap = now - last_arrival
                 if gap > 1.6 * self._clock.period and gap < 1.0:
                     self.stats["input_gaps"] += 1
-                    self._gap_times.append(now)
+                    self._gap_times.append((now, gap))
                     self.stats["max_input_gap_ms"] = round(max(self.stats["max_input_gap_ms"], gap * 1000), 1)
             last_arrival = now
 
@@ -441,9 +445,10 @@ class AICameramanEngine:
             if now - t_stat >= 2.0:
                 self.stats["input_fps"] = n_frames / (now - t_stat)
                 self.stats["source_fps"] = round(1.0 / self._clock.period, 2)
-                while self._gap_times and now - self._gap_times[0] > 10.0:
+                while self._gap_times and now - self._gap_times[0][0] > 10.0:
                     self._gap_times.popleft()
                 self.stats["input_gaps_last_10s"] = len(self._gap_times)
+                self.stats["max_input_gap_10s_ms"] = round(max((g for _, g in self._gap_times), default=0.0) * 1000, 1)
                 self.stats["zoom"] = self.cam.zoom
                 n_frames, t_stat = 0, now
 
@@ -467,6 +472,9 @@ class AICameramanEngine:
 
     def _reset_timeline(self, keep_clock: bool = False) -> None:
         with self._buf_lock:
+            if self._ring or self._path:
+                self.stats["timeline_resets"] += 1
+                self.stats["frames_discarded"] += len(self._ring)
             self._free.extend(slot for _, slot in self._ring)
             self._ring.clear()
             self._path.clear()
@@ -509,12 +517,21 @@ class AICameramanEngine:
         cv2.setNumThreads(1)
         n_frames, t_stat, render_acc = 0, time.monotonic(), 0.0
         last_rect = None
+        last_due: Optional[float] = None          # due time of the last frame pushed
+        in_hole = False
+        period = 1.0 / self.cfg.output_fps
 
         while not self._stop.is_set():
             with self._buf_lock:
                 head = self._ring[0] if self._ring else None
                 anchor = self._anchor
             if head is None or anchor is None:
+                # Ring empty although the next frame is already due: the output has a
+                # hole (OBS repeats the last frame). Counted once per hole.
+                if (anchor is not None and last_due is not None and not in_hole
+                        and time.monotonic() > last_due + 1.5 * period):
+                    self.stats["underruns"] += 1
+                    in_hole = True
                 self._frame_ready.clear()
                 self._frame_ready.wait(0.05)
                 continue
@@ -558,6 +575,7 @@ class AICameramanEngine:
                 while (left := due - time.monotonic()) > 0 and not self._stop.is_set():
                     time.sleep(max(left - 0.0015, 0) if left > 0.002 else 0)
             self._appsrc.emit("push-buffer", out)
+            last_due, in_hole = due, False
 
             n_frames += 1
             now = time.monotonic()

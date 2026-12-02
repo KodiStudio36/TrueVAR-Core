@@ -70,7 +70,7 @@ class LivestreamCorePlugin(BasePlugin):
 
     async def stop(self) -> None:
         if self.obs:
-            self.obs.disconnect()
+            await self.obs.shutdown()
         self.logger.warning("Livestream Core Infrastructure stopped.")
 
     async def on_settings_changed(self, new_settings: LivestreamCoreSettings) -> None:

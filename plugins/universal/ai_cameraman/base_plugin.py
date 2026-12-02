@@ -145,6 +145,7 @@ class AICameramanBasePlugin(BasePlugin):
                 self.logger.info(f"AI cameraman: framed output replaces camera{s.source_index}_shm_socket")
             self.is_active = True
             AICameramanBasePlugin._owner = self.name
+            self.core_context["ai_cameraman_plugin"] = self      # read by Pipeline Diagnostics
 
             asyncio.create_task(self._watch_ready())
             bus = self.core_context.get("event_bus")
@@ -169,6 +170,8 @@ class AICameramanBasePlugin(BasePlugin):
             self.is_active = False
             if AICameramanBasePlugin._owner == self.name:
                 AICameramanBasePlugin._owner = None
+            if self.core_context.get("ai_cameraman_plugin") is self:
+                self.core_context.pop("ai_cameraman_plugin", None)
             self.set_status(PluginState.IDLE, "Disabled")
             bus = self.core_context.get("event_bus")
             if bus:

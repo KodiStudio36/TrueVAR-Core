@@ -62,6 +62,9 @@ class SystemOrchestrator:
         # requests (e.g. a double-click, or a stale tab retrying) can't
         # interleave and corrupt _shared_context / active_plugins.
         self._boot_lock = asyncio.Lock()
+        # Preflight reads AND clears the case binding in the DB: concurrent runs
+        # (several clicks on "Connect", page reloads) must not interleave.
+        self._preflight_lock = asyncio.Lock()
 
         self.system_status = SystemStatus()
         self.settings_manager = SettingsManager(self.settings_adapter)
@@ -72,9 +75,22 @@ class SystemOrchestrator:
         return self._booted
 
     async def run_preflight_async(self, device_license_key: str) -> dict:
-        self.root_logger.info("Running preflight checks...")
+        async with self._preflight_lock:
+            return await self._run_preflight(device_license_key)
 
-        self.system_status.network_alive = self.network_adapter.ping_internet()
+    async def _run_preflight(self, device_license_key: str) -> dict:
+        """Result "network": False means the licence could NOT be checked (no
+        internet, or the database did not answer) — never that it is invalid.
+        The API answers that with 503 so the dashboard keeps the saved key and
+        waits, instead of discarding the key / previous session (it used to run
+        ~2 s after power-on, before the network was up, and get a 401)."""
+        self.root_logger.info("Running preflight checks...")
+        self.system_status.is_licensed = False
+
+        # blocking (TCP connects + ping): keep it off the event loop
+        self.system_status.network_alive = await asyncio.to_thread(self.network_adapter.ping_internet)
+        if not self.system_status.network_alive:
+            self.root_logger.warning("Preflight: no internet connection — licence not checked.")
 
         case_data = None
         scheduled_tournament_id = None

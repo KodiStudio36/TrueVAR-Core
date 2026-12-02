@@ -32,6 +32,11 @@ async def preflight(request: Request, body: PreflightRequest):
     orchestrator = request.app.state.orchestrator
     result = await orchestrator.run_preflight_async(body.license_key)
 
+    # 503 = the licence could not be checked (no internet / database down):
+    # the dashboard keeps the saved key and retries. 401 only for a licence the
+    # database actually rejected.
+    if not result["network"]:
+        raise HTTPException(status_code=503, detail="no_network")
     if not result["licensed"]:
         raise HTTPException(status_code=401, detail="Invalid license key.")
 
@@ -79,6 +84,15 @@ async def status(request: Request):
         "active_tournament_id": orchestrator.system_status.active_tournament_id,
         "loaded_plugins": [p.name for p in orchestrator.active_plugins],
     }
+
+
+@router.get("/connectivity")
+async def connectivity(request: Request):
+    """Cheap check for the startup screen: is the internet reachable yet?"""
+    import asyncio
+    orchestrator = request.app.state.orchestrator
+    internet = await asyncio.to_thread(orchestrator.network_adapter.ping_internet)
+    return {"internet": internet, "ethernet": SystemNetworkAdapter.ethernet_interfaces()}
 
 
 @router.get("/network")

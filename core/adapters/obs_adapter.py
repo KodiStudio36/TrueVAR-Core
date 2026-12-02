@@ -1,8 +1,35 @@
 import asyncio
+import os
+import signal
 import threading
+import time
+from pathlib import Path
 from obswebsocket import obsws, requests
 from core.domain.ports.broadcaster_port import BroadcasterPort
 from core.use_cases.application_bootstrapper import ApplicationBootstrapper
+
+# OBS marks every run with a file in this folder and deletes it on a clean exit.
+# A leftover file (OBS was killed) makes the next start block on the
+# "OBS did not shut down properly — launch in Safe Mode?" dialog.
+_OBS_SENTINEL_DIR = Path.home() / ".config" / "obs-studio" / ".sentinel"
+_STOP_TIMEOUT_S = 15.0       # OBS gets this long to quit cleanly before SIGKILL
+_CONNECT_TIMEOUT_S = 45.0    # a fresh OBS with browser sources can take a while to open its WebSocket
+
+
+def _obs_pids() -> list[int]:
+    """PIDs of every running OBS main process (comm == "obs"), whoever started it."""
+    pids = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry}/comm") as f:
+                if f.read().strip() == "obs":
+                    pids.append(int(entry))
+        except OSError:
+            continue
+    return pids
+
 
 class OBSAdapter(BroadcasterPort):
     def __init__(self, host: str, port: int, password: str, logger):
@@ -17,8 +44,16 @@ class OBSAdapter(BroadcasterPort):
         self._obs_process = None
 
     async def boot_application(self, collection_name: str, workspace: int) -> bool:
-        # Simply delegate to the utility class
-        cmd = ["obs", "--collection", collection_name]
+        """(Re)starts OBS with the given scene collection — always a FRESH process.
+
+        OBS is single-instance: if an old OBS is still running (still shutting
+        down after a plugin restart, or left over from a previous run) the new
+        `obs` never takes over and we would just reconnect to the old one with
+        its old state. So every OBS is stopped (and waited for) first."""
+        await self.shutdown()                      # the OBS this adapter started
+        await self._stop_foreign_obs()             # any other OBS (orphans, other adapters)
+        self._clear_unclean_shutdown_marker()
+        cmd = ["obs", "--collection", collection_name, "--disable-missing-files-check"]
         return await self._bootstrapper.boot(
             cmd=cmd, 
             window_class="obs", 
@@ -26,37 +61,106 @@ class OBSAdapter(BroadcasterPort):
             startup_delay=4.0
         )
 
-    async def connect(self, max_retries: int = 5) -> bool:
-        """Attempts to connect to the OBS WebSocket with exponential backoff."""
-        for attempt in range(1, max_retries + 1):
+    async def connect(self, max_retries: int | None = None, timeout: float = _CONNECT_TIMEOUT_S) -> bool:
+        """Connects to the OBS WebSocket, retrying every 2 s for up to `timeout`
+        seconds. Gives up early if the OBS process we started has exited.
+        (`max_retries` is accepted for compatibility and ignored.)"""
+        deadline = time.monotonic() + timeout
+        attempt = 0
+        while True:
+            attempt += 1
             try:
-                self.logger.info(f"Attempting OBS WebSocket connection ({attempt}/{max_retries})...")
-                
+                self.logger.info(f"Attempting OBS WebSocket connection (attempt {attempt})...")
+
                 # Connect synchronously in a thread to avoid blocking FastAPI
                 def _connect():
                     self.client = obsws(self.host, self.port, self.password)
                     self.client.connect()
-                
+
                 await asyncio.to_thread(_connect)
                 self.connected = True
                 self.logger.info(f"Successfully connected to OBS at {self.host}:{self.port}")
                 return True
-                
-            except Exception as e:
-                self.logger.warning(f"OBS WebSocket not ready yet. Retrying in {attempt * 2}s...")
-                await asyncio.sleep(attempt * 2)
-                
-        self.logger.error("Failed to connect to OBS WebSocket after multiple attempts.")
+
+            except Exception:
+                proc = self._bootstrapper._process
+                if proc is not None and proc.returncode is not None:
+                    self.logger.error(f"OBS exited during startup (code {proc.returncode}).")
+                    break
+                if time.monotonic() >= deadline:
+                    break
+                self.logger.warning("OBS WebSocket not ready yet. Retrying in 2s...")
+                await asyncio.sleep(2)
+
+        self.logger.error(f"Failed to connect to OBS WebSocket within {timeout:.0f}s.")
         self.connected = False
         return False
 
-    def disconnect(self):
+    def _close_websocket(self) -> None:
         if self.client and self.connected:
-            self.client.disconnect()
-            self.connected = False
+            try:
+                self.client.disconnect()
+            except Exception:
+                pass                                # OBS already gone
             self.logger.info("Disconnected from OBS.")
-            
+        self.connected = False
+
+    def disconnect(self):
+        """Legacy, non-blocking: closes the WebSocket and sends OBS SIGTERM without
+        waiting. Prefer `await shutdown()`, which waits for OBS to really exit."""
+        self._close_websocket()
         self._bootstrapper.terminate()
+
+    async def shutdown(self) -> None:
+        """Closes the WebSocket and stops the OBS this adapter started, waiting until
+        the process has really exited (SIGKILL after _STOP_TIMEOUT_S)."""
+        self._close_websocket()
+        await self._bootstrapper.terminate_and_wait(_STOP_TIMEOUT_S)
+
+    async def _stop_foreign_obs(self) -> None:
+        pids = _obs_pids()
+        if not pids:
+            return
+        self.logger.warning(f"OBS already running (pid {', '.join(map(str, pids))}) — stopping it "
+                            f"so the new session gets a fresh OBS.")
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+        deadline = time.monotonic() + _STOP_TIMEOUT_S
+        while time.monotonic() < deadline:
+            if not any(p in _obs_pids() for p in pids):
+                return
+            await asyncio.sleep(0.25)
+        for pid in pids:
+            if pid in _obs_pids():
+                self.logger.warning(f"OBS (pid {pid}) did not quit within {_STOP_TIMEOUT_S:.0f}s — killing it.")
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+        for _ in range(20):                         # SIGKILL is asynchronous: let it land
+            if not any(p in _obs_pids() for p in pids):
+                return
+            await asyncio.sleep(0.1)
+
+    def _clear_unclean_shutdown_marker(self) -> None:
+        """Only with no OBS running: removes the run markers a killed OBS left
+        behind, so startup doesn't block on the Safe Mode question."""
+        if _obs_pids():
+            return
+        try:
+            stale = [f for f in _OBS_SENTINEL_DIR.iterdir() if f.is_file()]
+        except OSError:
+            return
+        for f in stale:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+        if stale:
+            self.logger.info(f"Cleared {len(stale)} stale OBS unclean-shutdown marker(s).")
 
     # --- Broadcaster Controls ---
 

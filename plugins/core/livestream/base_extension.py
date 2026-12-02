@@ -70,9 +70,10 @@ class BaseLivestreamExtension(BasePlugin):
         # 1. Let the child class clean up its listeners/hardware
         await self.teardown_discipline()
         
-        # 2. Automatically kill OBS
+        # 2. Stop OBS and WAIT until it has really exited, so a restart (stop + start)
+        #    launches a fresh OBS instead of reattaching to the old one.
         if getattr(self, "obs", None):
-            self.obs.disconnect()
+            await self.obs.shutdown()
 
     # --- Hooks for Child Classes ---
 

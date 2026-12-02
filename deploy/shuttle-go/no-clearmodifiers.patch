@@ -1,0 +1,15 @@
+diff --git a/mapper.go b/mapper.go
+index 2d0dc10..0d48089 100644
+--- a/mapper.go
++++ b/mapper.go
+@@ -176,8 +176,8 @@ func (m *Mapper) executeBinding(binding *deviceBinding) error {
+ 		fmt.Printf("EXEC: /bin/bash -c %q\n", binding.original)
+ 		return exec.Command("/bin/bash", "-c", binding.original).Run()
+ 	case "xdotool", "":
+-		fmt.Println("xdotool key --clearmodifiers", binding.original)
+-		return exec.Command("xdotool", "key", "--clearmodifiers", binding.original).Run()
++		fmt.Println("xdotool key", binding.original)
++		return exec.Command("xdotool", "key", binding.original).Run()
+ 	case "osc":
+ 		msgs := parseOSCMessages(binding.original)
+ 		if msgs == nil {

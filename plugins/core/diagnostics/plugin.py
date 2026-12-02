@@ -161,6 +161,7 @@ class PipelineDiagnosticsPlugin(BasePlugin):
             for note in notes:
                 log_hub.push("diag", note, level="debug")
 
+        self.monitor.set_ai_status(*self._ai_status())
         age = None if self._ivr_stats_at is None else time.monotonic() - self._ivr_stats_at
         for level, msg in self.monitor.evaluate(self._ivr_stats, age):
             log_hub.push("diag", msg, level=level)
@@ -175,6 +176,17 @@ class PipelineDiagnosticsPlugin(BasePlugin):
             self._last_summary = now
             for line in self.monitor.summary_lines():
                 log_hub.push("stats", line)
+
+    def _ai_status(self):
+        """(source index, renderer status) of the running AI cameraman, or (None, None)."""
+        ai = self.core_context.get("ai_cameraman_plugin")
+        engine = getattr(ai, "_engine", None) if ai else None
+        if engine is None:
+            return None, None
+        try:
+            return ai._settings().source_index, dict(engine.status)
+        except Exception:
+            return None, None
 
     # ------------------------------------------------------------------ API
 

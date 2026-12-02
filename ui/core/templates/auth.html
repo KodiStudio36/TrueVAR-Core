@@ -14,6 +14,18 @@
         class="hidden fixed inset-0 bg-gray-900 flex flex-col items-center justify-center z-50">
         <div class="text-blue-400 text-2xl font-bold animate-pulse mb-4">TrueVAR Core</div>
         <p id="autoConnectMsg" class="text-gray-300 text-sm">Checking saved session...</p>
+        <p id="autoConnectDetail" class="text-gray-500 text-xs mt-2"></p>
+        <!-- shown only while waiting for the network -->
+        <div id="waitActions" class="hidden mt-6 flex gap-3">
+            <button onclick="bootOffline()"
+                class="bg-gray-600 hover:bg-gray-500 text-white text-sm font-bold py-2 px-4 rounded">
+                Boot Offline Mode
+            </button>
+            <button onclick="stopWaiting(); showForm()"
+                class="bg-gray-700 hover:bg-gray-600 text-white text-sm py-2 px-4 rounded">
+                Enter key manually
+            </button>
+        </div>
     </div>
 
     <!-- Login form -->
@@ -25,7 +37,7 @@
                 class="w-full p-2 bg-gray-700 rounded border border-gray-600 focus:outline-none focus:border-blue-500"
                 placeholder="Enter key...">
         </div>
-        <button onclick="authenticate()"
+        <button id="connectBtn" onclick="authenticate()"
             class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded mb-4">
             Connect to Cloud
         </button>
@@ -42,9 +54,42 @@
     <script>
         // ── helpers ──────────────────────────────────────────────────────────────────
 
-        function showAutoConnect(msg) {
+        function showAutoConnect(msg, detail = "", waiting = false) {
             document.getElementById("autoConnectMsg").innerText = msg;
+            document.getElementById("autoConnectDetail").innerText = detail;
+            document.getElementById("waitActions").classList.toggle("hidden", !waiting);
             document.getElementById("autoConnectOverlay").classList.remove("hidden");
+        }
+
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+        // Set when the operator leaves the waiting screen (offline boot / manual key).
+        let waitCancelled = false;
+        function stopWaiting() { waitCancelled = true; }
+
+        function describeEthernet(eth) {
+            if (!eth || !eth.length) return "No wired network adapter found.";
+            return eth.map(e => `${e.interface}: ${!e.link_up ? "cable unplugged"
+                : (e.ipv4.length ? e.ipv4.join(", ") : "no IP address yet")}`).join("  ·  ");
+        }
+
+        // Power-on: the browser opens ~2 s after login, usually before the network
+        // is up. Don't check the licence (or resume the previous session) until the
+        // internet answers. Returns false if the operator chose something else.
+        async function waitForInternet() {
+            const started = Date.now();
+            while (!waitCancelled) {
+                let d = null;
+                try {
+                    d = await (await fetch("/api/system/connectivity")).json();
+                    if (d.internet) return true;
+                } catch (_) { /* core still starting */ }
+                const s = Math.round((Date.now() - started) / 1000);
+                showAutoConnect(`Waiting for network connection… (${s}s)`,
+                                d ? describeEthernet(d.ethernet) : "", true);
+                await sleep(2000);
+            }
+            return false;
         }
 
         function showForm(errorText) {
@@ -127,51 +172,83 @@
 
             document.getElementById("licenseKey").value = key;
 
-            // 3. Run preflight to see if this device has an existing binding.
+            // 3. Wait for the internet, then run preflight to see if this device has
+            //    an existing binding. 503 = licence could not be checked (network /
+            //    database not reachable yet): keep the key and keep waiting. Only a
+            //    401 (licence really rejected) forgets the saved key.
+            while (!waitCancelled) {
+                if (!await waitForInternet()) return;
+                showAutoConnect("Checking licence and saved session…");
+                let res;
+                try {
+                    res = await fetch("/api/system/preflight", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ license_key: key }),
+                    });
+                } catch (_) {
+                    await sleep(2000);          // core restarting: try again
+                    continue;
+                }
+                if (res.status === 503) {
+                    showAutoConnect("Cloud not reachable yet — retrying…", "", true);
+                    await sleep(3000);
+                    continue;
+                }
+                if (res.status === 401) {
+                    localStorage.removeItem("truevar_license");
+                    showForm("Saved key is no longer valid.");
+                    return;
+                }
+                if (!res.ok) {
+                    showForm(`Startup check failed (HTTP ${res.status}). Try again.`);
+                    return;
+                }
+                if (waitCancelled) return;
+                await routeAfterPreflight(key, await res.json());
+                return;
+            }
+        }
+
+        // ── manual actions ────────────────────────────────────────────────────────────
+
+        let authBusy = false;
+        async function authenticate() {
+            const key = document.getElementById("licenseKey").value.trim();
+            if (!key || authBusy) return;           // one check at a time (double clicks)
+            authBusy = true;
+            const btn = document.getElementById("connectBtn");
+            const err = document.getElementById("errorMsg");
+            btn.disabled = true;
+            btn.innerText = "Connecting…";
+            err.classList.add("hidden");
             try {
                 const res = await fetch("/api/system/preflight", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ license_key: key }),
                 });
-
                 if (!res.ok) {
-                    localStorage.removeItem("truevar_license");
-                    showForm("Saved key is no longer valid.");
+                    err.innerText = res.status === 503
+                        ? "No internet connection — the licence cannot be checked. Check the network and try again, or boot offline."
+                        : "Invalid license key.";
+                    err.classList.remove("hidden");
                     return;
                 }
-
-                const data = await res.json();
-                await routeAfterPreflight(key, data);
+                localStorage.setItem("truevar_license", key);
+                await routeAfterPreflight(key, await res.json());
             } catch (_) {
-                showForm("Network error. Check connection and try again.");
+                err.innerText = "TrueVAR Core is not responding. Try again.";
+                err.classList.remove("hidden");
+            } finally {
+                authBusy = false;
+                btn.disabled = false;
+                btn.innerText = "Connect to Cloud";
             }
-        }
-
-        // ── manual actions ────────────────────────────────────────────────────────────
-
-        async function authenticate() {
-            const key = document.getElementById("licenseKey").value.trim();
-            if (!key) return;
-
-            const res = await fetch("/api/system/preflight", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ license_key: key }),
-            });
-
-            if (!res.ok) {
-                document.getElementById("errorMsg").innerText = "Invalid license key.";
-                document.getElementById("errorMsg").classList.remove("hidden");
-                return;
-            }
-
-            localStorage.setItem("truevar_license", key);
-            const data = await res.json();
-            await routeAfterPreflight(key, data);
         }
 
         async function bootOffline() {
+            stopWaiting();
             await fetch("/api/system/boot", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

@@ -1,6 +1,7 @@
 import asyncio
 import os
-from typing import Optional
+import signal
+from typing import List, Optional
 
 from fastapi import APIRouter
 
@@ -176,7 +177,45 @@ class ShuttleXpressPlugin(BasePlugin):
 
         self._connected = False
 
+    def _foreign_shuttle_go_pids(self) -> List[int]:
+        """
+        PIDs of shuttle-go processes this plugin did NOT start (e.g. the old
+        udev-triggered `shuttle-go.service`). Two instances reading the same
+        device each fire `xdotool` for every jog/shuttle event at the same
+        moment; on the Shift+Left / Shift+Right ring bindings that race leaves
+        Shift logically held down in X ("stuck Shift"). See deploy/README.md.
+        """
+        own = self._process.pid if self._process else None
+        binary = os.path.basename(self._settings.shuttle_go_path)
+        pids = []
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit() or int(entry) in (own, os.getpid()):
+                continue
+            try:
+                with open(f"/proc/{entry}/cmdline", "rb") as f:
+                    argv0 = f.read().split(b"\0", 1)[0].decode(errors="replace")
+            except OSError:
+                continue  # process exited or not ours to read
+            if os.path.basename(argv0) == binary:
+                pids.append(int(entry))
+        return pids
+
+    def _stop_foreign_instances(self) -> None:
+        for pid in self._foreign_shuttle_go_pids():
+            self.logger.warning(
+                f"Another shuttle-go is already running (pid {pid}) — stopping it "
+                f"to avoid duplicate keystrokes / stuck Shift. Remove the "
+                f"shuttle-go udev rule/service on this unit (deploy/README.md)."
+            )
+            try:
+                # SIGTERM is a "clean" exit for systemd Restart=on-failure,
+                # so the old service will not respawn it.
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError) as e:
+                self.logger.error(f"Could not stop shuttle-go pid {pid}: {e}")
+
     async def _launch_process(self) -> None:
+        self._stop_foreign_instances()
         cmd = [self._settings.shuttle_go_path, self._settings.device_path]
         if self._settings.config_path:
             cmd += ["-config", self._settings.config_path]

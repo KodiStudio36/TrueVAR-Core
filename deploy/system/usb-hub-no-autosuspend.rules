@@ -1,0 +1,4 @@
+# TrueVAR: keep USB hubs powered. The keyboard and ShuttleXpress sit behind a
+# hub; a hub suspend/reset while a key is held can lose the key-release event.
+# Installed to /etc/udev/rules.d/90-truevar-usb-hub-no-autosuspend.rules
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{bDeviceClass}=="09", TEST=="power/control", ATTR{power/control}="on"

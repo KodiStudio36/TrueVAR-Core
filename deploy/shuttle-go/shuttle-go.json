@@ -1,0 +1,24 @@
+{
+    "apps": [
+        {
+            "name": "Instant Video Replay",
+            "match_window_titles": [
+                "Instant Video Replay"
+            ],
+            "slow_jog": 200,
+            "bindings": {
+                "JogL": "Left // IVR frame_backward_key (one frame back)",
+                "JogR": "Right // IVR frame_forward_key (one frame forward)",
+                "SlowJogL": "Left // IVR frame_backward_key (one frame back)",
+                "SlowJogR": "Right // IVR frame_forward_key (one frame forward)",
+                "S-3": "shift+Left // IVR second_backward_key (jump 1 s back)",
+                "S3": "shift+Right // IVR second_forward_key (jump 1 s forward)",
+                "F5": "space // IVR play_pause_key",
+                "F6": "e // IVR next_camera_key (change camera angle)",
+                "F7": "w // IVR toggle_external_screen_key",
+                "F8": "r // IVR replay_key (open/close replay)",
+                "F9": "n // IVR record_key (double-tap to start/stop recording)"
+            }
+        }
+    ]
+}

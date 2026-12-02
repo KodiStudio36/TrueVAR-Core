@@ -3,8 +3,10 @@
 For every source the video path is split into stages, each measured by a
 pad probe (core) or by the IVR app itself (reported over WS every second):
 
-    camera      camN_in src pad      encoded frames arriving from the camera
+    camera      camN_in src pad      encoded frames arriving from the camera (+ keyframes)
+    decoded     camN_dec src pad     frames out of the H.264 decoder (IP cameras)
     processed   tee_srcN sink pad    decoded + scaled 720p NV12 frames
+    ai_raw      camN_ai_raw sink pad 1080p frames handed to the AI cameraman renderer
     shm_out     camN_shm sink pad    frames written into the IVR shm socket
     ivr_in      (IVR app)            frames the IVR's shmsrc received
     ivr_encoded (IVR app)            frames the IVR encoder produced (-> file)
@@ -12,11 +14,19 @@ pad probe (core) or by the IVR app itself (reported over WS every second):
 The first stage in that chain that stops delivering is where the video is
 lost; everything after it stalls as a consequence. evaluate() turns that
 into one verdict per source and reports every change of verdict.
+
+Short holes (> 150 ms, a visible hitch but no stall) are matched against the
+camera's keyframes: "N holes, median X ms after a keyframe" in the summary
+means the hole is created by keyframe handling (decoder / camera GOP).
+For the camera owned by the AI cameraman the renderer's own counters are
+appended (input gaps, output underruns, late frames, timeline resets).
 """
 from __future__ import annotations
 
+import statistics
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 
 import gi
@@ -24,13 +34,15 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst
 
-CORE_STAGES = ("camera", "processed", "shm_out")
+CORE_STAGES = ("camera", "decoded", "processed", "ai_raw", "shm_out")
 IVR_STAGES = ("ivr_in", "ivr_encoded")
 ALL_STAGES = CORE_STAGES + IVR_STAGES
 
 STAGE_LABELS = {
     "camera": "camera in",
-    "processed": "decoded 720p",
+    "decoded": "decoded",
+    "processed": "scaled 720p",
+    "ai_raw": "-> AI",
     "shm_out": "-> shm",
     "ivr_in": "IVR <- shm",
     "ivr_encoded": "IVR encoded",
@@ -39,18 +51,27 @@ STAGE_LABELS = {
 # element name template, pad name
 _STAGE_PADS = {
     "camera": ("cam{i}_in", "src"),
+    "decoded": ("cam{i}_dec", "src"),
     "processed": ("tee_src{i}", "sink"),
+    "ai_raw": ("cam{i}_ai_raw", "sink"),
     "shm_out": ("cam{i}_shm", "sink"),
 }
 
 # What it means when THIS stage is the first one that stopped.
 _BREAK_EXPLANATION = {
     "camera": "no frames from the camera (network / camera / RTSP session or USB capture)",
-    "processed": "camera delivers, but decoding/scaling stopped (decoder / vapostproc / jpegdec)",
+    "decoded": "camera delivers, but the H.264 decoder stopped producing frames",
+    "processed": "decoder delivers, but scaling stopped (vapostproc / jpegdec)",
+    "ai_raw": "decoded frames OK, but nothing reaches the AI cameraman branch (videoconvert / queue / shmsink)",
     "shm_out": "decoded frames OK, but nothing is written to shm (shmsink blocked: a client is not releasing buffers)",
     "ivr_in": "core writes to shm, but the IVR is not receiving (IVR shmsrc errored/disconnected — pipeline rebuild?)",
     "ivr_encoded": "IVR receives frames, but encoding/writing stopped (vah264enc / jpegenc / avimux / disk)",
 }
+
+# Stages that only exist in some setups: no "no probe point" note when absent.
+OPTIONAL_STAGES = {"decoded", "ai_raw"}
+# The AI cameraman's queues (leaky: a full queue drops frames for the AI only).
+_AI_QUEUES = ("cam{i}_aiq1", "cam{i}_aiq2")
 
 # A stage that never produced a frame is only "dead" after this grace period.
 STARTUP_GRACE_S = 6.0
@@ -66,12 +87,14 @@ class FrameCounter:
         self.last: float | None = None
         self.max_gap = 0.0
         self.hiccups = 0                 # gaps > HICCUP_S since last read
+        self.holes: deque = deque(maxlen=200)   # (start, gap_s) of gaps > HICCUP_S (summary window)
+        self.keyframes: deque = deque(maxlen=100)  # arrival times of keyframes (camera stage)
         self._tick_frames = 0
         self._tick_time = time.monotonic()
 
     HICCUP_S = 0.15                      # > ~4 frames missing at 30 fps: visible stutter
 
-    def hit(self, n: int = 1):
+    def hit(self, n: int = 1, keyframe: bool = False):
         now = time.monotonic()
         with self._lock:
             if self.last is not None:
@@ -80,8 +103,17 @@ class FrameCounter:
                     self.max_gap = gap
                 if gap > self.HICCUP_S:
                     self.hiccups += 1
+                    self.holes.append((self.last, gap))
             self.last = now
             self.frames += n
+            if keyframe:
+                self.keyframes.append(now)
+
+    def take_holes(self) -> list:
+        with self._lock:
+            out = list(self.holes)
+            self.holes.clear()
+        return out
 
     def read(self) -> dict:
         now = time.monotonic()
@@ -121,6 +153,10 @@ class SourceState:
     candidate: str | None = "init"   # verdict seen on the previous tick (hysteresis)
     candidate_ticks: int = 0
     has_probes: bool = True
+    ai_queue_drops: int = 0             # frames dropped by the AI branch's leaky queues (total)
+    ai_queue_reported: int = 0
+    ai_last: dict = field(default_factory=dict)         # AI renderer counters at the last summary
+    ai_status: dict | None = None       # latest AI renderer status (when this source is the AI camera)
 
 
 class PipelineMonitor:
@@ -150,12 +186,13 @@ class PipelineMonitor:
                 pad = el.get_static_pad(pad_name) if el else None
                 if pad is None:
                     st.states[stage] = "missing"
-                    missing.append(STAGE_LABELS[stage])
+                    if stage not in OPTIONAL_STAGES:
+                        missing.append(STAGE_LABELS[stage])
                     continue
                 counter = FrameCounter()
                 st.counters[stage] = counter
                 pid = pad.add_probe(Gst.PadProbeType.BUFFER | Gst.PadProbeType.BUFFER_LIST,
-                                    self._probe, counter)
+                                    self._probe_camera if stage == "camera" else self._probe, counter)
                 self._probes.append((pad, pid))
 
             shm = pipeline.get_by_name(f"cam{idx}_shm")
@@ -163,6 +200,11 @@ class PipelineMonitor:
                 for sig, delta in (("client-connected", 1), ("client-disconnected", -1)):
                     hid = shm.connect(sig, self._on_shm_client, st, delta)
                     self._signals.append((shm, hid))
+            for tmpl in _AI_QUEUES:
+                aq = pipeline.get_by_name(tmpl.format(i=idx))
+                if aq is not None:
+                    hid = aq.connect("overrun", self._on_ai_overrun, st)
+                    self._signals.append((aq, hid))
             queue = pipeline.get_by_name(f"cam{idx}_shmq")
             if queue is not None:
                 st.queue_max = (queue.get_property("max-size-time") // 1_000_000) or None   # ms
@@ -203,6 +245,23 @@ class PipelineMonitor:
         else:
             counter.hit()
         return Gst.PadProbeReturn.OK
+
+    @staticmethod
+    def _probe_camera(pad, info, counter):
+        """Like _probe, and remembers when keyframes (no DELTA_UNIT flag) arrive."""
+        if info.type & Gst.PadProbeType.BUFFER_LIST:
+            lst = info.get_buffer_list()
+            n = lst.length() if lst else 1
+            key = any(not lst.get(i).has_flags(Gst.BufferFlags.DELTA_UNIT) for i in range(n)) if lst else False
+            counter.hit(n, keyframe=key)
+        else:
+            buf = info.get_buffer()
+            counter.hit(keyframe=buf is not None and not buf.has_flags(Gst.BufferFlags.DELTA_UNIT))
+        return Gst.PadProbeReturn.OK
+
+    @staticmethod
+    def _on_ai_overrun(queue, st: SourceState):
+        st.ai_queue_drops += 1
 
     def _on_shm_client(self, element, fd, st: SourceState, delta: int):
         st.shm_clients = max(0, st.shm_clients + delta)
@@ -336,6 +395,11 @@ class PipelineMonitor:
 
     def _overrun_events(self, st: SourceState):
         events = []
+        new_ai = st.ai_queue_drops - st.ai_queue_reported
+        if new_ai >= 5:
+            st.ai_queue_reported = st.ai_queue_drops
+            events.append(("warning", f"{st.label}: AI cameraman branch queue full, {new_ai} frames dropped "
+                                      f"before the renderer (videoconvert too slow / renderer not reading)"))
         new_overruns = st.shm_overruns - st.overruns_reported
         if new_overruns >= 15:
             st.overruns_reported = st.shm_overruns
@@ -422,10 +486,64 @@ class PipelineMonitor:
                 + (f" | shm q {st.queue_level}/{st.queue_max}ms overruns {st.shm_overruns} clients {st.shm_clients}"
                    if st.queue_level is not None else "")
                 + self._rtp_part(st)
+                + self._keyframe_part(st)
+                + self._ai_part(st)
             )
             st.window_gap.clear()
             st.window_hiccups.clear()
         return lines
+
+    def _keyframe_part(self, st: SourceState) -> str:
+        """GOP length, and how the holes of each later stage line up with keyframes."""
+        cam = st.counters.get("camera")
+        if cam is None:
+            return ""
+        with cam._lock:
+            keys = list(cam.keyframes)
+        out = ""
+        if len(keys) >= 2:
+            out += f" | GOP {statistics.median(b - a for a, b in zip(keys, keys[1:])):.2f}s"
+        for stage in ("decoded", "processed", "ai_raw", "shm_out"):
+            counter = st.counters.get(stage)
+            if counter is None:
+                continue
+            holes = counter.take_holes()
+            if not holes or not keys:
+                continue
+            offsets = []
+            for start, _gap in holes:
+                before = [k for k in keys if k <= start + 0.005]
+                if before:
+                    offsets.append((start - before[-1]) * 1000)
+            if offsets:
+                out += (f" | {STAGE_LABELS[stage]} holes {len(holes)}x "
+                        f"(median {statistics.median(g for _, g in holes) * 1000:.0f}ms, "
+                        f"start {statistics.median(offsets):.0f}ms after a keyframe)")
+        return out
+
+    def set_ai_status(self, source_idx: int | None, status: dict | None) -> None:
+        for st in self.sources.values():
+            st.ai_status = status if st.idx == source_idx else None
+
+    _AI_COUNTERS = ("input_gaps", "underruns", "late_frames", "dropped", "timeline_resets", "frames_discarded")
+
+    def _ai_part(self, st: SourceState) -> str:
+        a = st.ai_status
+        if not a:
+            return f" | AI queue drops {st.ai_queue_drops}" if st.ai_queue_drops else ""
+        now = {k: int(a.get(k) or 0) for k in self._AI_COUNTERS}
+        prev, st.ai_last = st.ai_last or now, now
+        d = {k: max(0, now[k] - prev.get(k, 0)) for k in now}
+        if d["underruns"] or d["timeline_resets"]:
+            with self._events_lock:
+                self._events.append(("warning", f"{st.label}: AI cameraman output had {d['underruns']} hole(s), "
+                                                f"{d['timeline_resets']} timeline reset(s) "
+                                                f"({d['frames_discarded']} frames thrown away) in the last window"))
+        return (f" | AI in {a.get('input_fps')} fps (gaps {d['input_gaps']}, max {a.get('max_input_gap_10s_ms')}ms, "
+                f"q-drops {st.ai_queue_drops}) → out {a.get('render_fps')} fps "
+                f"(holes {d['underruns']}, late {d['late_frames']}, dropped {d['dropped']}, "
+                f"resets {d['timeline_resets']}) buf {a.get('buffered_s')}s src {a.get('source_fps')}fps "
+                f"det {a.get('detect_fps')}/s {a.get('infer_ms')}ms cpu {a.get('cpu_temp_c')}°C")
 
     def status(self) -> list[dict]:
         out = []
@@ -442,5 +560,11 @@ class PipelineMonitor:
                 ],
                 "shm": {"clients": st.shm_clients, "queue": st.queue_level,
                         "queue_max": st.queue_max, "overruns": st.shm_overruns},
+                "ai": ({"queue_drops": st.ai_queue_drops,
+                        **{k: st.ai_status.get(k) for k in ("input_fps", "render_fps", "input_gaps",
+                                                            "max_input_gap_10s_ms", "underruns", "late_frames",
+                                                            "dropped", "timeline_resets", "buffered_s",
+                                                            "source_fps")}}
+                       if st.ai_status else None),
             })
         return out

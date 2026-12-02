@@ -244,7 +244,7 @@ class GStreamerCorePlugin(BasePlugin):
             cam_src = (
                 f"videotestsrc is-live=true name=cam{idx}_in" if settings.debug else
                 f"rtspsrc name=cam{idx}_rtsp location={url} latency=800 protocols=tcp ! "
-                f"rtph264depay ! h264parse name=cam{idx}_in ! {decoder}"
+                f"rtph264depay ! h264parse name=cam{idx}_in ! {decoder} name=cam{idx}_dec"
             )
             scaled = (
                 f"vapostproc ! "
