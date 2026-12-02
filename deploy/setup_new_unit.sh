@@ -48,6 +48,9 @@ PACMAN_PKGS=(
   gst-plugin-va gst-libav gst-plugin-pipewire
   # OBS + Python (venv build deps for PyGObject / pycairo)
   obs-studio python gobject-introspection cairo
+  # build deps of the AUR OBS plugins: libobs headers include <simde/...>, but
+  # obs-studio only lists simde as a makedepend, so it is not pulled in
+  simde meson
 )
 AUR_PKGS=(obs-gstreamer obs-move-transition)
 
@@ -89,7 +92,19 @@ if ! command -v yay >/dev/null; then
   (cd "$tmp/yay" && makepkg -si --noconfirm)
   rm -rf "$tmp"
 fi
-yay -S --needed --noconfirm --answerdiff None --answerclean None "${AUR_PKGS[@]}"
+# obs-move-transition builds with -Werror, and OBS 31+ marks APIs it uses
+# (obs_properties_add_button) as deprecated, so the C build fails. Its PKGBUILD
+# only relaxes this for C++, so relax it for C too via a makepkg.conf overlay.
+# --answerclean All: drop stale CMake caches from earlier failed builds.
+aur_conf="$(mktemp)"
+cat > "$aur_conf" <<'EOF'
+source /etc/makepkg.conf
+CFLAGS+=" -Wno-error=deprecated-declarations"
+CXXFLAGS+=" -Wno-error=deprecated-declarations"
+EOF
+yay -S --needed --noconfirm --answerdiff None --answerclean All \
+  --makepkgconf "$aur_conf" "${AUR_PKGS[@]}"
+rm -f "$aur_conf"
 
 # ---- 3. system settings ----------------------------------------------------
 say "3. User groups, services, autologin, zram, time"
@@ -194,7 +209,7 @@ bash "$DEPLOY/apply_fixes.sh" || warn "apply_fixes.sh reported an error. Re-run 
 # ---- 8. restore the per-unit backup ---------------------------------------------
 say "8. Restore unit backup (secrets, OBS, settings)"
 if [ -n "$BACKUP" ]; then
-  tar -C "$HOME" -xzf "$BACKUP"
+  tar -C "$HOME" -xf "$BACKUP"   # -xf: works for gzipped and plain tar
   echo "  restored from $BACKUP"
 else
   warn "No backup given. Before TrueVAR works you still need:"
@@ -202,7 +217,7 @@ else
   warn "  - ~/.config/obs-studio/basic + plugin_config (scenes, profile, WebSocket)"
   warn "  - $IVR/settings/"
   warn "Make one on a working unit:  bash deploy/backup_unit.sh /path/to/usb"
-  warn "then run:                    tar -C ~ -xzf /path/to/truevar-unit-backup-*.tar.gz"
+  warn "then run:                    tar -C ~ -xf /path/to/truevar-unit-backup-*.tar.gz"
 fi
 
 # ---- done -------------------------------------------------------------------------
