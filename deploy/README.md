@@ -1,3 +1,25 @@
+# Setting up a NEW unit from a clean Arch install
+
+1. **archinstall**: UEFI, best-effort layout on the whole disk with **btrfs + subvolumes + compression**, swap (zram) **on**,
+   bootloader **Limine**, profile **Desktop → i3-wm** (Intel graphics, greeter **gdm**), audio **pipewire**, kernel **linux**,
+   network **NetworkManager**, user **truevar** with sudo, timezone **Europe/Bratislava**, extra packages `git`.
+2. On a working unit, save what is not in git (secrets, OBS scenes/profile, settings) to a USB stick:
+   `bash deploy/backup_unit.sh /run/media/truevar/<usb>`
+3. On the new unit, logged in as **truevar** (not with sudo):
+
+```bash
+git clone https://github.com/KodiStudio36/TrueVAR-Core.git ~/Documents/TrueVAR-Core
+bash ~/Documents/TrueVAR-Core/deploy/setup_new_unit.sh /run/media/truevar/<usb>/truevar-unit-backup-*.tar.gz
+sudo reboot
+bash ~/Documents/TrueVAR-Core/deploy/check_fixes.sh
+```
+
+`setup_new_unit.sh` installs all packages (+ yay, `obs-gstreamer`, `obs-move-transition`), sets GDM auto-login into i3,
+NetworkManager only, zram, clones TrueVAR-IVR and shuttle-go, installs the dotfiles from `deploy/dotfiles/`, builds the
+Core venv from `requirements.txt`, runs `apply_fixes.sh`, and restores the backup. It is safe to run again.
+
+---
+
 # TrueVAR unit fixes: stuck Shift, "sleep mode", AI cameraman skips
 
 These fixes were worked out on unit `TrueVAR` on 2026-12-02. Apply them to every unit.
