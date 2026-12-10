@@ -29,6 +29,9 @@ class PoomsaeLivestreamSettings(BaseModel):
     # collapses into the scoreboard. It comes back (with the round) on pause.
     # 0 = never collapse.
     clock_collapse_after_seconds: int = Field(5, ge=0, le=120)
-    # A "-0.3" / "-0.1" is flashed only when a majority of the judges make
-    # that same deduction within this many seconds of each other.
+    # A "-0.3" is flashed only when a majority of the judges make that same
+    # deduction within this many seconds of each other.
     deduction_window_seconds: float = Field(2.0, ge=0.3, le=10.0)
+    # Also flash the small "-0.1" deductions. Off: they come so often the
+    # stream gets chaotic — only the big mistakes (-0.3) are shown.
+    flash_minor_deductions: bool = Field(False)

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>TkStrike — Control Panel</title>
+    <style>
+        :root {
+            --bg: #0b0e14; --panel: #12161f; --panel-2: #171c27; --border: #232a38;
+            --text: #e8ecf3; --muted: #8b93a7; --blue: #1d4ed8; --red: #dc2626;
+            --green: #16a34a; --accent: #f43f5e; --amber: #f59e0b;
+        }
+        * { box-sizing: border-box; }
+        /* No native scrollbars (wheel / touch / keyboard scrolling still work) */
+        * { scrollbar-width: none; -ms-overflow-style: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+        body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden;
+               display: flex; flex-direction: column; font-family: -apple-system, "Segoe UI", Arial, sans-serif; }
+        button { font-family: inherit; }
+
+        .topbar { display: flex; align-items: center; gap: .6rem 1.5rem; padding: .6rem 1.25rem; flex-shrink: 0;
+                  background: var(--panel); border-bottom: 1px solid var(--border); }
+        .topbar-title { font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
+        .topbar-center { flex: 1; min-width: 0; text-align: center; }
+        .topbar-center div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .topbar-meta { font-size: .8rem; color: var(--muted); }
+        .nav-arrow { background: none; border: 1px solid var(--border); color: var(--text); border-radius: 6px;
+                     padding: .4rem .7rem; cursor: pointer; font-size: .85rem; white-space: nowrap; }
+        .nav-arrow:disabled { opacity: .35; cursor: not-allowed; }
+
+        .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(380px, 1.15fr);
+                gap: 1rem; padding: 1rem; }
+        .col { min-height: 0; display: flex; flex-direction: column; gap: .8rem; }
+        .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: .8rem 1rem; }
+        .card h3 { margin: 0 0 .55rem; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+                   display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+        .muted { color: var(--muted); }
+
+        /* fights */
+        .fights { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        .queue { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; }
+        .q-item { border: 1px solid var(--border); background: var(--panel-2); border-radius: 9px; padding: .5rem .65rem; }
+        .q-item.live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+        .q-item.done { opacity: .55; }
+        .q-top { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); gap: .5rem; }
+        .q-top .num { color: var(--text); font-weight: 700; }
+        .badge { margin-left: .4rem; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 .3rem;
+                 font-size: .65rem; font-weight: 800; }
+        .q-names { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .25rem; font-size: .88rem; font-weight: 600; }
+        .q-names .b { color: #93c5fd; } .q-names .r { color: #fca5a5; text-align: right; }
+        .q-cat { font-size: .72rem; color: var(--muted); margin-top: .2rem; }
+        .q-win { font-size: .72rem; font-weight: 700; margin-top: .15rem; color: #fde68a; }
+
+        /* live scoreboard strip */
+        .live-strip { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .8rem; }
+        .ls-side { min-width: 0; }
+        .ls-side.red { text-align: right; }
+        .ls-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ls-side.blue .ls-name { color: #93c5fd; } .ls-side.red .ls-name { color: #fca5a5; }
+        .ls-score { font-size: 2.2rem; font-weight: 900; line-height: 1; margin-top: .15rem; }
+        .ls-pen { font-size: .72rem; color: var(--muted); }
+        .ls-mid { text-align: center; }
+        .ls-clock { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .ls-round { font-size: .72rem; color: var(--muted); }
+        .ls-state { font-size: .72rem; font-weight: 700; color: var(--amber); }
+
+        /* connection cards */
+        .addr-row { display: flex; align-items: center; gap: .5rem; margin-top: .35rem; }
+        .addr-label { width: 4.2rem; font-size: .75rem; color: var(--muted); flex-shrink: 0; }
+        .addr { flex: 1; min-width: 0; font-family: Consolas, "Courier New", monospace; font-size: .95rem; padding: .4rem .55rem;
+                background: var(--bg); border: 1px solid var(--border); border-radius: 7px; user-select: all;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        input.addr { color: var(--text); outline: none; }
+        .copy { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); border-radius: 7px;
+                padding: .4rem .7rem; cursor: pointer; font-size: .8rem; white-space: nowrap; }
+        .copy.ok { border-color: var(--green); color: #86efac; }
+        .status { font-size: .75rem; margin-top: .45rem; }
+        .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .35rem; background: var(--muted); }
+        .dot.ok { background: var(--green); } .dot.bad { background: var(--red); } .dot.warn { background: var(--amber); }
+        .hint { font-size: .7rem; color: var(--muted); margin-top: .35rem; line-height: 1.4; }
+
+        /* feed */
+        .feed-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        #feed { flex: 1; min-height: 8rem; width: 100%; resize: none; background: #05070b; color: #cbd5e1;
+                border: 1px solid var(--border); border-radius: 8px; padding: .5rem .6rem; outline: none;
+                font: .78rem/1.45 Consolas, "Courier New", monospace; white-space: pre; overflow: auto; }
+        .feed-tools { display: flex; gap: .4rem; align-items: center; }
+        .feed-tools label { font-size: .7rem; color: var(--muted); display: flex; gap: .3rem; align-items: center;
+                            text-transform: none; letter-spacing: 0; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+
+<body>
+    <div class="topbar">
+        <span class="topbar-title">TkStrike</span>
+        <div class="topbar-center">
+            <div id="titleLine">Loading…</div>
+            <div class="topbar-meta" id="metaLine"></div>
+        </div>
+        <button class="nav-arrow" id="reloadBtn" onclick="reloadSchedule()">&#x21bb; Reload schedule</button>
+    </div>
+
+    <div class="main">
+        <!-- Left: the court's fights -->
+        <div class="col">
+            <div class="card fights">
+                <h3><span>Fights on this court</span><span id="fightCount"></span></h3>
+                <div class="queue" id="queue"></div>
+            </div>
+        </div>
+
+        <!-- Right: connection + what TkStrike writes -->
+        <div class="col">
+            <div class="card">
+                <h3><span>Live in TkStrike</span><span id="lastEvent"></span></h3>
+                <div class="live-strip">
+                    <div class="ls-side blue"><div class="ls-name" id="bName">—</div>
+                        <div class="ls-score" id="bScore">0</div><div class="ls-pen" id="bPen"></div></div>
+                    <div class="ls-mid"><div class="ls-clock" id="clock">0:00</div>
+                        <div class="ls-round" id="round">—</div><div class="ls-state" id="lstate"></div></div>
+                    <div class="ls-side red"><div class="ls-name" id="rName">—</div>
+                        <div class="ls-score" id="rScore">0</div><div class="ls-pen" id="rPen"></div></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3><span>TkStrike Server</span></h3>
+                <div class="addr-row">
+                    <span class="addr-label">Address</span>
+                    <span class="addr" id="serverUrl">—</span>
+                    <button class="copy" onclick="copyText('serverUrl', this)">Copy</button>
+                </div>
+                <div class="status" id="serverStatus"><span class="dot"></span>Checking…</div>
+                <div class="hint">TkStrike → server settings: this address. TkStrike loads this court's next fights from it.</div>
+            </div>
+
+            <div class="card">
+                <h3><span>TkStrike Listener</span><span class="muted" id="listenerName"></span></h3>
+                <div class="addr-row">
+                    <span class="addr-label">Host</span>
+                    <span class="addr" id="listenerHost">127.0.0.1</span>
+                    <button class="copy" onclick="copyText('listenerHost', this)">Copy</button>
+                </div>
+                <div class="addr-row">
+                    <span class="addr-label">UDP port</span>
+                    <input class="addr" id="listenerPort" inputmode="numeric" autocomplete="off">
+                    <button class="copy" onclick="copyText('listenerPort', this)">Copy</button>
+                    <button class="copy" id="applyPortBtn" onclick="applyPort()" title="Open the listener on this port">Apply</button>
+                </div>
+                <div class="status" id="listenerStatus"><span class="dot"></span>Checking…</div>
+                <div class="hint">TkStrike → network output (UDP): this host and port. Every packet is parsed and sent to Firebase (live match data; the result when the fight ends).</div>
+            </div>
+
+            <div class="card feed-card">
+                <h3><span>What TkStrike writes</span>
+                    <span class="feed-tools">
+                        <label><input type="checkbox" id="rawOnly"> raw packets only</label>
+                        <label><input type="checkbox" id="pauseFeed"> pause</label>
+                        <button class="copy" onclick="clearFeed()">Clear</button>
+                    </span></h3>
+                <textarea id="feed" readonly spellcheck="false" placeholder="Nothing received yet. Start TkStrike and point its UDP output at the host and port above."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = "/api/tkstrike-panel";
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        let state = null, portDirty = false, scrolledToLive = false;
+
+        async function api(path, method = "GET", body) {
+            const res = await fetch(API + path, {
+                method, headers: body ? { "Content-Type": "application/json" } : {},
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : `${res.status}`);
+            return data;
+        }
+        // Rewrite an element only when its HTML changed (clicks are never
+        // swallowed by an element replaced under the cursor).
+        function setHTML(id, html) { const el = $(id); if (el._html !== html) { el.innerHTML = html; el._html = html; } }
+
+        // ── state ───────────────────────────────────────────────────
+        async function load() {
+            try { state = await api("/state"); render(); }
+            catch (e) { $("titleLine").textContent = "Can't reach the plugin: " + e.message; }
+            setTimeout(load, 700);
+        }
+
+        function sumRounds(f, key) {
+            return (f && Array.isArray(f.points)) ? f.points.reduce((a, r) => a + (Number(r && r[key]) || 0), 0) : 0;
+        }
+
+        function render() {
+            const s = state;
+            $("titleLine").textContent = s.tournamentTitle || "TkStrike";
+            $("metaLine").textContent = `Court ${s.courtId ?? "—"}`;
+
+            // fights
+            $("fightCount").textContent = s.fights.length ? `${s.fights.length}` : "";
+            setHTML("queue", s.fights.map(f => `
+                <div class="q-item ${f.isLive ? "live" : ""} ${f.status === "completed" ? "done" : ""}">
+                    <div class="q-top"><span class="num">№${esc(f.number)}${f.isLive ? '<span class="badge">IN TKSTRIKE</span>' : ""}</span>
+                        <span>${esc(f.phase)}</span></div>
+                    <div class="q-names"><div class="b">${esc(f.blue)}</div><div class="r">${esc(f.red)}</div></div>
+                    <div class="q-cat">${esc(f.category)}</div>
+                    ${f.winner ? `<div class="q-win">${esc(String(f.winner).toUpperCase())} won${f.score ? " · " + esc(f.score) : ""}</div>` : ""}
+                </div>`).join("") || (s.scheduleError
+                    ? `<div style="padding:.6rem;color:#fca5a5;font-size:.85rem;word-break:break-word">Couldn't load the fights: ${esc(s.scheduleError)}</div>`
+                    : `<div class="muted" style="padding:.6rem">No fights scheduled on court ${esc(s.courtId)}.</div>`));
+            const liveEl = document.querySelector(".q-item.live");
+            if (liveEl && !scrolledToLive) { liveEl.scrollIntoView({ block: "center" }); scrolledToLive = true; }
+            if (!liveEl) scrolledToLive = false;
+
+            // live strip (TkStrike's own state, as parsed from the listener)
+            const lv = s.live;
+            for (const [c, p] of [["blue", "b"], ["red", "r"]]) {
+                const f = lv && lv[c];
+                $(p + "Name").textContent = (f && f.name) || "—";
+                $(p + "Score").textContent = lv ? sumRounds(f, "points") : 0;
+                $(p + "Pen").textContent = lv ? `GJ ${sumRounds(f, "penalties")}` : "";
+            }
+            $("clock").textContent = s.clock || (lv && lv.clk) || "0:00";
+            $("round").textContent = lv && lv.match_id ? `№${lv.match_id} · Round ${lv.round || 1}` : "No fight loaded";
+            $("lstate").textContent = lv && lv.win ? `${String(lv.win).toUpperCase()} WINS ${lv.win_score || ""} ${String(lv.win_type || "").toUpperCase()}` : (lv ? (lv.state || "") : "");
+            const ev = s.lastEvent;
+            $("lastEvent").textContent = ev ? `${ev.name} · ${new Date(ev.at * 1000).toLocaleTimeString()}` : "";
+
+            // server
+            $("serverUrl").textContent = `http://127.0.0.1:${s.serverPort || location.port || 80}`;
+
+            // listener
+            const L = s.listener;
+            $("listenerName").textContent = L.name || "";
+            if (!portDirty && document.activeElement !== $("listenerPort")) $("listenerPort").value = L.port ?? "";
+            setHTML("listenerStatus", !L.name ? `<span class="dot bad"></span>Listener plugin not running`
+                : L.running ? `<span class="dot ok"></span>Listening on UDP ${esc(L.host)}:${esc(L.port)}`
+                : `<span class="dot bad"></span>Not listening — UDP port ${esc(L.port)} could not be opened (in use by another program?)`);
+        }
+
+        // TkStrike Server health (its own route at the app root)
+        async function checkServer() {
+            try {
+                const res = await fetch("/health");
+                const h = await res.json();
+                const n = (h.cached_match_ids || []).length;
+                setHTML("serverStatus", h.last_error ? `<span class="dot bad"></span>Firestore: ${esc(h.last_error)}`
+                    : h.watching ? `<span class="dot ok"></span>Running · ${n} upcoming fight${n === 1 ? "" : "s"} offered to TkStrike`
+                    : `<span class="dot warn"></span>Running, not watching the schedule yet`);
+            } catch (e) {
+                setHTML("serverStatus", `<span class="dot bad"></span>Server not reachable`);
+            }
+            setTimeout(checkServer, 3000);
+        }
+
+        // ── actions ─────────────────────────────────────────────────
+        async function reloadSchedule() {
+            const btn = $("reloadBtn");
+            btn.disabled = true;
+            try { const r = await api("/reload", "POST"); state = r.state; render(); btn.textContent = `↻ Reloaded (${r.total})`;
+                  setTimeout(() => btn.innerHTML = "&#x21bb; Reload schedule", 2000); }
+            catch (e) { alert(e.message); } finally { btn.disabled = false; }
+        }
+        $("listenerPort").addEventListener("input", () => { portDirty = true; });
+        $("listenerPort").addEventListener("keydown", (ev) => { if (ev.key === "Enter") applyPort(); });
+        async function applyPort() {
+            const port = parseInt($("listenerPort").value, 10);
+            if (!(port >= 1024 && port <= 65535)) return alert("Use a port between 1024 and 65535.");
+            const btn = $("applyPortBtn");
+            btn.disabled = true;
+            try { const r = await api("/listener/port", "POST", { port }); state = r.state; portDirty = false; render(); }
+            catch (e) { alert(e.message); portDirty = false; }
+            finally { btn.disabled = false; }
+        }
+
+        async function copyText(id, btn) {
+            const el = $(id);
+            const text = (el.value !== undefined && el.tagName === "INPUT") ? el.value : el.textContent;
+            try { await navigator.clipboard.writeText(text); }
+            catch (e) {   // older WebView: the textarea way
+                const t = document.createElement("textarea");
+                t.value = text; document.body.appendChild(t); t.select();
+                document.execCommand("copy"); t.remove();
+            }
+            const old = btn.textContent;
+            btn.textContent = "Copied ✓"; btn.classList.add("ok");
+            setTimeout(() => { btn.textContent = old; btn.classList.remove("ok"); }, 1200);
+        }
+
+        // ── feed: raw UDP packets + parsed events ───────────────────
+        let logSeq = 0, feedLines = [];
+        const MAX_LINES = 2000;
+        function fmtTime(ts) { const d = new Date(ts * 1000); return d.toLocaleTimeString([], { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0"); }
+        function lineText(e) {
+            const tag = e.source === "udp" ? (e.level === "error" ? "ERR " : "UDP ") : "EVT ";
+            return `${fmtTime(e.ts)}  ${tag} ${e.msg}`;
+        }
+        async function pollLog() {
+            try {
+                const r = await fetch(`${API}/log?since=${logSeq}`).then(x => x.json());
+                if (r.seq < logSeq) logSeq = 0;           // app restarted
+                if (r.lines.length) {
+                    logSeq = r.lines[r.lines.length - 1].seq;
+                    feedLines.push(...r.lines);
+                    if (feedLines.length > MAX_LINES) feedLines = feedLines.slice(-MAX_LINES);
+                    if (!$("pauseFeed").checked) drawFeed();
+                } else if (r.seq > logSeq) logSeq = r.seq;
+            } catch (e) { /* next poll */ }
+            setTimeout(pollLog, 400);
+        }
+        function drawFeed() {
+            const ta = $("feed");
+            const atBottom = ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 30;
+            const rawOnly = $("rawOnly").checked;
+            ta.value = feedLines.filter(e => !rawOnly || e.source === "udp").map(lineText).join("\n");
+            if (atBottom) ta.scrollTop = ta.scrollHeight;
+        }
+        function clearFeed() { feedLines = []; drawFeed(); }
+        $("rawOnly").addEventListener("change", drawFeed);
+        $("pauseFeed").addEventListener("change", () => { if (!$("pauseFeed").checked) drawFeed(); });
+
+        load();
+        checkServer();
+        pollLog();
+    </script>
+</body>
+
+</html>

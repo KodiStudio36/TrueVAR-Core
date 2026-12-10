@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>True Kyorugi — Control Panel</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --bg: #0b0e14;
+            --panel: #12161f;
+            --panel-2: #171c27;
+            --border: #232a38;
+            --text: #e8ecf3;
+            --muted: #8b93a7;
+            --blue: #1d4ed8;
+            --blue-2: #2563eb;
+            --red: #dc2626;
+            --red-2: #ef4444;
+            --green: #16a34a;
+            --accent: #f43f5e;
+            --amber: #f59e0b;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0; background: var(--bg); color: var(--text);
+            font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        button { font-family: inherit; }
+
+        /* ── Top bar (same as True Poomsae) ─────────────────────────── */
+        .topbar {
+            display: flex; align-items: center; gap: 0.6rem 1.5rem; padding: 0.6rem 1.25rem;
+            background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
+        }
+        .topbar-title { font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
+        .nav-arrow {
+            background: none; border: 1px solid var(--border); color: var(--text); border-radius: 6px;
+            padding: 0.4rem 0.7rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap;
+        }
+        .nav-arrow:disabled { opacity: 0.35; cursor: not-allowed; }
+        .topbar > .nav-arrow, .topbar > .topbar-title { flex-shrink: 0; }
+        .topbar-center { flex: 1; text-align: center; min-width: 0; }
+        .topbar-category, .topbar-meta, .topbar-center .live-line {
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .topbar-category { font-size: 0.85rem; color: var(--muted); }
+        .topbar-meta { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+        .topbar-meta .accent { color: var(--accent); font-weight: 600; }
+        .live-line { font-size: 0.74rem; margin-top: 0.15rem; }
+        .live-dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+                    background: var(--accent); margin-right: .3rem; vertical-align: middle; }
+        .topbar.stacked { flex-wrap: wrap; }
+        .topbar.stacked .topbar-center {
+            order: 99; flex-basis: 100%; padding-top: 0.45rem; border-top: 1px solid var(--border);
+            display: flex; justify-content: center; align-items: center; gap: 1rem;
+        }
+        .topbar.stacked .topbar-center > * { margin-top: 0; min-width: 0; }
+        .topbar.stacked .topbar-center > *:empty { display: none; }
+
+        /* ── Judges ────────────────────────────────────────────────── */
+        .judges-row { display: flex; align-items: center; gap: .6rem; padding: .7rem 1.25rem 0; flex-wrap: wrap; }
+        .judge-chip {
+            display: flex; align-items: center; gap: .45rem; background: var(--panel-2);
+            border: 1px solid var(--border); border-radius: 999px; padding: .4rem 1rem;
+            font-size: .82rem; font-weight: 600; cursor: pointer;
+        }
+        .judge-chip:hover { border-color: var(--muted); }
+        .judge-chip .dot { width: .55rem; height: .55rem; border-radius: 50%; background: #3a4255; }
+        .judge-chip.active .dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+        .judge-chip .count { color: var(--muted); font-weight: 500; }
+
+        /* ── Layout ────────────────────────────────────────────────── */
+        .main {
+            flex: 1; display: grid; grid-template-columns: 290px 1fr 230px; gap: 1rem;
+            padding: 1rem; min-height: 0;
+        }
+        .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; min-height: 0; }
+        .card h3 { margin: 0; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase;
+                   color: var(--muted); padding: .8rem 1rem .4rem; }
+
+        /* queue */
+        .queue { display: flex; flex-direction: column; }
+        .queue-list { overflow-y: auto; padding: 0 .6rem .6rem; flex: 1; }
+        .q-item { border: 1px solid transparent; border-radius: 10px; padding: .55rem .7rem;
+                  margin-bottom: .35rem; cursor: pointer; background: var(--panel-2); }
+        .q-item:hover { border-color: var(--border); }
+        .q-item.selected { border-color: var(--blue-2); }
+        .q-item.live { background: #1e3a8a; }
+        .q-item.done { opacity: .55; }
+        .q-top { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); }
+        .q-top .num { color: var(--accent); font-weight: 700; }
+        .q-names { font-size: .85rem; margin-top: .2rem; line-height: 1.35; }
+        .q-names .b { color: #93c5fd; } .q-names .r { color: #fca5a5; }
+        .q-cat { font-size: .7rem; color: var(--muted); margin-top: .15rem; white-space: nowrap;
+                 overflow: hidden; text-overflow: ellipsis; }
+        .badge { font-size: .62rem; font-weight: 800; padding: .05rem .35rem; border-radius: 4px;
+                 background: var(--accent); color: #fff; margin-left: .3rem; }
+
+        /* scoreboard */
+        .board { display: flex; flex-direction: column; gap: .8rem; min-height: 0; overflow-y: auto; }
+        .fighters { display: grid; grid-template-columns: 1fr 170px 1fr; gap: .8rem; }
+        .fighter { border-radius: 12px; padding: .9rem 1rem; display: flex; flex-direction: column; min-width: 0; }
+        .fighter.blue { background: linear-gradient(160deg, #1e40af, #172554); }
+        .fighter.red { background: linear-gradient(160deg, #b91c1c, #450a0a); }
+        .f-name { font-size: 1.15rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .f-sub { font-size: .8rem; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .f-score { font-size: 5.5rem; font-weight: 900; line-height: 1; margin: .4rem 0 .2rem;
+                   font-variant-numeric: tabular-nums; }
+        .f-row { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; }
+        .gj { font-weight: 800; background: rgba(0,0,0,.3); border-radius: 6px; padding: .15rem .5rem; }
+        .rounds-won { display: flex; gap: .3rem; }
+        .rounds-won span { width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); }
+        .rounds-won span.on { background: #facc15; border-color: #facc15; }
+        .f-tech { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; margin-top: .6rem;
+                  font-size: .7rem; text-align: center; }
+        .f-tech div { background: rgba(0,0,0,.25); border-radius: 6px; padding: .25rem 0; }
+        .f-tech b { display: block; font-size: 1rem; }
+        .middle { display: flex; flex-direction: column; align-items: center; justify-content: center;
+                  background: var(--panel-2); border-radius: 12px; border: 1px solid var(--border); padding: .6rem; }
+        .m-round { font-size: .85rem; color: var(--muted); font-weight: 700; letter-spacing: .06em; }
+        .m-clock { font-size: 2.8rem; font-weight: 900; font-variant-numeric: tabular-nums; margin: .2rem 0; }
+        .m-clock.running { color: #4ade80; }
+        .m-clock.break { color: var(--amber); }
+        .m-stage { font-size: .78rem; color: var(--muted); text-align: center; }
+        .clock-btn { margin-top: .5rem; width: 100%; padding: .6rem; border: none; border-radius: 8px;
+                     font-weight: 800; font-size: .95rem; cursor: pointer; background: var(--green); color: #fff; }
+        .clock-btn.pause { background: var(--amber); color: #111; }
+        .clock-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+        .ctl { padding: .7rem; display: flex; flex-direction: column; gap: .4rem; }
+        .ctl .label { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+        .ctl.blue .label { color: #93c5fd; } .ctl.red .label { color: #fca5a5; }
+        .tech-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; }
+        .tbtn { border: 2px solid transparent; border-radius: 8px; padding: .9rem .2rem; cursor: pointer; color: #fff;
+                font-weight: 800; font-size: 1.25rem; line-height: 1.1; user-select: none; }
+        .tbtn small { display: block; font-size: .65rem; font-weight: 600; opacity: .85; margin-top: .15rem; }
+        .ctl.blue .tbtn { background: var(--blue); } .ctl.red .tbtn { background: var(--red); }
+        .gj-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; }
+        .gjbtn { border: 2px solid #a16207; background: #422006; color: #fde68a; border-radius: 8px;
+                 padding: .7rem .45rem; cursor: pointer; font-weight: 700; font-size: .9rem; user-select: none; }
+        .tbtn:disabled, .gjbtn:disabled { opacity: .35; cursor: not-allowed; }
+
+        /* Hold Shift: every scoring button removes instead of adds */
+        .pm-m { display: none; }
+        body.shift .pm-p { display: none; }
+        body.shift .pm-m { display: inline; }
+        body.shift .ctl .tbtn, body.shift .ctl .gjbtn { background: var(--panel-2) !important;
+            border: 2px dashed var(--red-2); color: #fecaca; }
+        .shift-note { display: none; font-size: .72rem; font-weight: 700; color: #fecaca; }
+        body.shift .shift-note { display: block; }
+
+        .lower { display: grid; grid-template-columns: 1.2fr 1fr; gap: .8rem; }
+        table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+        th, td { padding: .35rem .6rem; text-align: center; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); font-weight: 600; font-size: .72rem; }
+        td.b { color: #93c5fd; font-weight: 700; } td.r { color: #fca5a5; font-weight: 700; }
+        .feed { max-height: 220px; overflow-y: auto; padding: 0 .8rem .6rem; font-size: .8rem; }
+        .feed div { display: flex; justify-content: space-between; padding: .25rem 0; border-bottom: 1px solid var(--border); }
+        .feed .ok { color: #4ade80; } .feed .no { color: var(--muted); }
+
+        /* right column */
+        .side { display: flex; flex-direction: column; gap: .8rem; overflow-y: auto; }
+        .side .card { padding: .2rem .9rem .9rem; }
+        .btn { width: 100%; padding: .6rem; border-radius: 8px; border: 1px solid var(--border); cursor: pointer;
+               background: var(--panel-2); color: var(--text); font-weight: 600; font-size: .85rem; margin-top: .45rem; }
+        .btn.primary { background: var(--blue-2); border-color: var(--blue-2); }
+        .btn.green { background: var(--green); border-color: var(--green); }
+        .btn.warn { background: #78350f; border-color: #b45309; }
+        .btn:disabled { opacity: .35; cursor: not-allowed; }
+        .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+        .row2 .btn.bl { background: var(--blue); border-color: var(--blue); }
+        .row2 .btn.rd { background: var(--red); border-color: var(--red); }
+        select, input[type=number], input[type=text] {
+            width: 100%; background: #0b1220; color: var(--text); border: 1px solid var(--border);
+            border-radius: 8px; padding: .45rem .55rem; font-size: .85rem; margin-top: .45rem;
+        }
+        .notice { font-size: .8rem; padding: .55rem .7rem; border-radius: 8px; margin-top: .5rem; }
+        .notice.warn { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.4); color: #fde68a; }
+        .notice.win { background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.45); color: #fef08a; font-weight: 700; }
+        .muted { color: var(--muted); }
+
+        /* modals */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex;
+                         align-items: center; justify-content: center; z-index: 50; }
+        .modal-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+                       width: min(640px, 94vw); max-height: 90vh; overflow-y: auto; padding: 1rem 1.2rem; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+        .modal-header h2 { margin: 0; font-size: 1.05rem; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1rem; }
+        .form-grid label { font-size: .78rem; color: var(--muted); display: block; margin-top: .5rem; }
+        .form-grid label.check { display: flex; align-items: center; gap: .5rem; color: var(--text); }
+        .layout-pick { grid-column: 1 / -1; }
+        .layout-opts { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-top: .3rem; }
+        .form-grid .layout-opt { display: block; margin: 0; cursor: pointer; border: 2px solid var(--border);
+            border-radius: 10px; padding: .45rem; color: var(--text); }
+        .layout-opt:has(input:checked) { border-color: #3b82f6; background: rgba(59,130,246,.08); }
+        .layout-opt img { display: block; width: 100%; border-radius: 6px; margin-top: .35rem; }
+        .layout-opt input { margin-right: .35rem; }
+        .qr-code-box { background: #fff; padding: 12px; border-radius: 10px; width: fit-content; margin: .6rem auto; }
+        .ev-list div { display: grid; grid-template-columns: 3rem 4rem 1fr 4rem 2rem; gap: .4rem; align-items: center;
+                       padding: .3rem 0; border-bottom: 1px solid var(--border); font-size: .82rem; }
+        .x { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; cursor: pointer; }
+        .hidden { display: none !important; }
+
+        /* No native scrollbars (wheel / touch / keyboard scrolling still work) */
+        * { scrollbar-width: none; -ms-overflow-style: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+        /* Keyboard-shortcut confirm (gam-jeom): Enter confirms, Esc cancels */
+        .kconfirm { text-align: center; width: min(420px, 94vw); }
+        .kconfirm h2 { margin: .2rem 0 .4rem; font-size: 1.3rem; }
+        .kconfirm h2.b { color: #93c5fd; } .kconfirm h2.r { color: #fca5a5; }
+        .kconfirm .row2 { margin-top: 1rem; }
+    </style>
+</head>
+
+<body>
+    <div class="topbar">
+        <div class="topbar-title">True Kyorugi</div>
+        <button class="nav-arrow" id="settingsBtn" onclick="openSettings()">⚙ Settings</button>
+        <button class="nav-arrow" id="prevCategoryBtn" onclick="nav('/previous-category')">&laquo; Previous category</button>
+        <button class="nav-arrow" id="prevMatchBtn" onclick="nav('/previous-match')">&larr; Previous match</button>
+        <div class="topbar-center">
+            <div class="topbar-category" id="categoryLine">Loading…</div>
+            <div class="topbar-meta" id="metaLine"></div>
+            <div class="live-line" id="liveLine"></div>
+        </div>
+        <button class="nav-arrow" id="nextMatchBtn" onclick="nav('/next-match')">Next match &rarr;</button>
+        <button class="nav-arrow" id="nextCategoryBtn" onclick="nav('/next-category')">Next category &raquo;</button>
+        <button class="nav-arrow" id="reloadBtn" onclick="reloadSchedule()"
+            title="Re-read this court's matches from the website">&#x21bb; Reload schedule</button>
+    </div>
+
+    <div class="judges-row">
+        <div id="judgeChips" style="display:flex;gap:.6rem;flex-wrap:wrap"></div>
+    </div>
+
+    <div class="main">
+        <!-- Match queue -->
+        <div class="card queue">
+            <h3>Matches on this court</h3>
+            <div class="queue-list" id="queue"></div>
+        </div>
+
+        <!-- Scoreboard -->
+        <div class="board">
+            <div class="fighters">
+                <div class="fighter blue">
+                    <div class="f-name" id="bName">—</div>
+                    <div class="f-sub" id="bSub"></div>
+                    <div class="f-score" id="bScore">0</div>
+                    <div class="f-row"><span class="gj" id="bGj">GJ 0</span><span class="rounds-won" id="bWon"></span></div>
+                    <div class="f-tech" id="bTech"></div>
+                </div>
+                <div class="middle">
+                    <div class="m-round" id="mRound">ROUND —</div>
+                    <div class="m-clock" id="mClock">0:00</div>
+                    <div class="m-stage" id="mStage">No match live</div>
+                    <button class="clock-btn" id="clockBtn" onclick="toggleClock()">START</button>
+                </div>
+                <div class="fighter red">
+                    <div class="f-name" id="rName">—</div>
+                    <div class="f-sub" id="rSub"></div>
+                    <div class="f-score" id="rScore">0</div>
+                    <div class="f-row"><span class="rounds-won" id="rWon"></span><span class="gj" id="rGj">GJ 0</span></div>
+                    <div class="f-tech" id="rTech"></div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="card ctl blue" id="ctlBlue"></div>
+                <div class="card ctl red" id="ctlRed"></div>
+            </div>
+
+            <div class="lower">
+                <div class="card">
+                    <h3>Rounds</h3>
+                    <div style="padding:0 .6rem .6rem"><table id="roundsTable"></table></div>
+                </div>
+                <div class="card">
+                    <h3>Judges' presses</h3>
+                    <div class="feed" id="feed"><div class="muted">Nothing yet.</div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Match control -->
+        <div class="side">
+            <div class="card">
+                <h3>Match</h3>
+                <button class="btn primary" id="activateBtn" onclick="activate()">Start match</button>
+                <div id="winBox"></div>
+                <div id="decisionBox"></div>
+                <button class="btn" id="endRoundBtn" onclick="post('/round/end')">End round now</button>
+                <button class="btn" id="nextRoundBtn" onclick="post('/round/next')">Skip break → next round</button>
+                <button class="btn" id="setTimeBtn" onclick="setTime()">Set clock…</button>
+            </div>
+            <div class="card">
+                <h3>Decide the match</h3>
+                <select id="matchDecision">
+                    <option value="RSC">RSC — referee stops contest</option>
+                    <option value="WDR">WDR — withdrawal</option>
+                    <option value="DSQ">DSQ — disqualification</option>
+                    <option value="DQB">DQB — unsportsmanlike behaviour</option>
+                    <option value="PUN">PUN — punitive declaration</option>
+                    <option value="SUP">SUP — superiority</option>
+                    <option value="PTF">PTF — final score</option>
+                </select>
+                <div class="row2">
+                    <button class="btn bl" id="matchBlueBtn" onclick="decideMatch('blue')">Blue wins</button>
+                    <button class="btn rd" id="matchRedBtn" onclick="decideMatch('red')">Red wins</button>
+                </div>
+                <button class="btn warn" id="reopenBtn" onclick="reopen()">Reopen match</button>
+            </div>
+            <div class="card">
+                <h3>Data</h3>
+                <button class="btn" id="editBtn" onclick="openEditor()">Change scores & results…</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settingsOverlay" class="modal-overlay hidden" onclick="if (event.target === this) hide('settingsOverlay')">
+        <div class="modal-panel">
+            <div class="modal-header"><h2>True Kyorugi settings</h2>
+                <button class="nav-arrow" onclick="hide('settingsOverlay')">Close</button></div>
+            <div class="form-grid" id="settingsForm"></div>
+            <p class="muted" style="font-size:.78rem">Saved for this court. Point values and limits follow the
+                WT rules from June 2026 by default (turning head kick 6, point gap 15); change them for other rule editions.</p>
+            <button class="btn primary" onclick="saveSettings()">Save</button>
+        </div>
+    </div>
+
+    <!-- Judge QR -->
+    <div id="qrOverlay" class="modal-overlay hidden" onclick="if (event.target === this) hide('qrOverlay')">
+        <div class="modal-panel" style="width:min(380px,94vw);text-align:center">
+            <div class="modal-header"><h2 id="qrTitle">Judge</h2>
+                <button class="nav-arrow" onclick="hide('qrOverlay')">Close</button></div>
+            <p class="muted" style="font-size:.85rem">Scan with TrueVAR PE (Judging → scan QR).</p>
+            <div id="qrBox" class="qr-code-box"></div>
+            <p class="muted" style="font-size:.7rem;word-break:break-all" id="qrText"></p>
+        </div>
+    </div>
+
+    <!-- Gam-jeom from the keyboard: Enter confirms, Esc cancels -->
+    <div id="kConfirmOverlay" class="modal-overlay hidden" onclick="if (event.target === this) closeKConfirm(false)">
+        <div class="modal-panel kconfirm">
+            <h2 id="kConfirmTitle">Gam-jeom</h2>
+            <div class="muted" id="kConfirmText"></div>
+            <div class="row2">
+                <button class="btn" onclick="closeKConfirm(false)">Cancel (Esc)</button>
+                <button class="btn primary" id="kConfirmOk" onclick="closeKConfirm(true)">Give it (Enter)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data editor -->
+    <div id="editorOverlay" class="modal-overlay hidden" onclick="if (event.target === this) hide('editorOverlay')">
+        <div class="modal-panel">
+            <div class="modal-header"><h2>Change scores &amp; results</h2>
+                <button class="nav-arrow" onclick="hide('editorOverlay')">Close</button></div>
+            <h3 class="muted" style="font-size:.8rem">Round results</h3>
+            <div id="roundEdit"></div>
+            <h3 class="muted" style="font-size:.8rem;margin-top:1rem">Correction (points, current round)</h3>
+            <div class="row2">
+                <div><select id="adjCorner"><option value="blue">Blue</option><option value="red">Red</option></select></div>
+                <div><input type="number" id="adjValue" value="1" min="-20" max="20"></div>
+            </div>
+            <button class="btn" onclick="addAdjust()">Add correction</button>
+            <h3 class="muted" style="font-size:.8rem;margin-top:1rem">Scoring events (delete a wrong one)</h3>
+            <div class="ev-list" id="eventList"></div>
+        </div>
+    </div>
+
+    <script>
+        // Top bar: match info on its own row when the buttons leave it too
+        // little room (the desktop app adds "External screen").
+        (function fitTopbarSetup() {
+            const MIN = 320, bar = document.querySelector(".topbar"), center = bar.querySelector(".topbar-center");
+            function fit() { bar.classList.remove("stacked"); if (center.getBoundingClientRect().width < MIN) bar.classList.add("stacked"); }
+            window.addEventListener("resize", fit);
+            new MutationObserver(fit).observe(bar, { childList: true });
+            if (window.ResizeObserver) new ResizeObserver(fit).observe(center);
+            fit();
+        })();
+
+        const API = "/api/true-kyorugi";
+        const TECHS = [["punch", "Punch"], ["trunk", "Trunk"], ["head", "Head"], ["turning_trunk", "Turn trunk"], ["turning_head", "Turn head"]];
+        let state = null, pollTimer = null;
+        // Clicks are queued, never dropped; each action answers with the new
+        // state. `seq` makes sure an older poll never overwrites a newer answer.
+        let actionChain = Promise.resolve(), pending = 0, seq = 0, shownSeq = 0;
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        const hide = (id) => $(id).classList.add("hidden");
+        const show = (id) => $(id).classList.remove("hidden");
+
+        async function api(path, method = "GET", body) {
+            const res = await fetch(API + path, {
+                method, headers: body ? { "Content-Type": "application/json" } : {},
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : `${res.status}`);
+            return data;
+        }
+        function show_(st, mySeq) {
+            if (!st || mySeq < shownSeq) return;
+            shownSeq = mySeq; state = st; render();
+        }
+        function post(path, body) {
+            pending++;
+            const run = async () => {
+                const mySeq = ++seq;
+                try {
+                    const r = await api(path, "POST", body || {});
+                    if (r && r.state) show_(r.state, mySeq); else await load(true);
+                } catch (e) { alert(e.message); }
+                finally { pending--; }
+            };
+            actionChain = actionChain.then(run, run);
+            return actionChain;
+        }
+        const nav = (path) => post(path);
+
+        async function load(once) {
+            const mySeq = ++seq;
+            try { show_(await api("/state"), mySeq); }
+            catch (e) { $("categoryLine").textContent = "Can't reach the plugin: " + e.message; }
+            if (once) return;
+            clearTimeout(pollTimer);
+            const lv = state && state.live;
+            pollTimer = setTimeout(load, lv && (lv.timerRunning || lv.stage === "round") ? 300 : 1000);
+        }
+
+        // Rewrites an element only when its HTML really changed: replacing
+        // buttons on every poll swallowed clicks (pressed on one element,
+        // released on its replacement → no click).
+        function setHTML(id, html) {
+            const el = $(id);
+            if (el._html !== html) { el.innerHTML = html; el._html = html; }
+        }
+
+        function render() {
+            const s = state, lv = s.live, sel = s.selected, sm = s.summary;
+            // top bar
+            $("categoryLine").textContent = sel ? sel.category : "No matches on this court";
+            setHTML("metaLine", sel ? `<span class="accent">№${esc(sel.number)}</span> · ${esc(sel.phase || "")} · Match ${s.index + 1} of ${s.total}` : "");
+            setHTML("liveLine", lv ? (s.selectedIsLive ? `<span class="live-dot"></span>Live` :
+                `<span class="live-dot"></span>Live: №${esc(lv.displayNumber)} ${esc(lv.categoryLabel)}`) : "");
+            $("prevMatchBtn").disabled = s.index <= 0;
+            $("nextMatchBtn").disabled = s.index + 1 >= s.total;
+            $("prevCategoryBtn").disabled = !s.categoryNav.hasPrevious;
+            $("nextCategoryBtn").disabled = !s.categoryNav.hasNext;
+
+            // judges
+            setHTML("judgeChips", s.judges.map(j => `
+                <div class="judge-chip ${j.lastPressAgo !== null && j.lastPressAgo < 2.5 ? "active" : ""}" onclick="openQr(${j.number})">
+                    <span class="dot"></span><span>Judge ${j.number}</span>
+                    ${j.presses ? `<span class="count">${j.presses}</span>` : ""}
+                </div>`).join("") || `<span class="muted" style="font-size:.82rem">No judge slots yet.</span>`);
+
+            // queue (current category first, then everything)
+            setHTML("queue", s.queue.map(q => `
+                <div class="q-item ${q.isSelected ? "selected" : ""} ${q.isLive ? "live" : ""} ${q.status === "completed" ? "done" : ""}"
+                     onclick="post('/select/${q.index}')">
+                    <div class="q-top"><span class="num">№${esc(q.number)}${q.isLive ? '<span class="badge">LIVE</span>' : ""}</span>
+                        <span>${esc(q.phase)}${q.winner ? " · " + esc(q.winner).toUpperCase() + " won" : ""}</span></div>
+                    <div class="q-names"><div class="b">${esc(q.blue || "—")}</div><div class="r">${esc(q.red || "—")}</div></div>
+                    <div class="q-cat">${esc(q.category)}</div>
+                </div>`).join("") || `<div class="muted" style="padding:.6rem">Nothing scheduled.</div>`);
+            const selEl = document.querySelector(".q-item.selected");
+            if (selEl && !render.scrolled) { selEl.scrollIntoView({ block: "center" }); render.scrolled = true; }
+
+            // fighters: the live match, or the selected one before it starts
+            const corners = lv ? lv.corners : (sel ? { blue: sel.blue, red: sel.red } : null);
+            for (const [c, p] of [["blue", "b"], ["red", "r"]]) {
+                const k = corners && corners[c];
+                $(p + "Name").textContent = (k && k.name) || "—";
+                $(p + "Sub").textContent = [k && k.country, k && k.club].filter(Boolean).join(" · ");
+                $(p + "Score").textContent = lv ? sm.current[c] : 0;
+                $(p + "Gj").textContent = `GJ ${lv ? sm.gamjeom[c] : 0}`;
+                const need = s.settings.best_of_three ? Math.floor(s.settings.rounds / 2) + 1 : 0;
+                setHTML(p + "Won", need ? Array.from({ length: need }, (_, i) => `<span class="${i < sm.roundsWon[c] ? "on" : ""}"></span>`).join("") : "");
+                const cur = lv && sm.rounds.find(r => r.round === lv.round);
+                const stt = cur ? cur[c].stats : {};
+                setHTML(p + "Tech", TECHS.map(([t, l]) => `<div><b>${stt[t] || 0}</b>${l}</div>`).join(""));
+            }
+
+            // clock
+            const stage = lv ? lv.stage : null;
+            $("mRound").textContent = lv ? (stage === "break" ? `BREAK after R${lv.round}` : `ROUND ${lv.round} / ${lv.roundCount}`) : "ROUND —";
+            $("mClock").textContent = s.clock || "0:00";
+            $("mClock").className = "m-clock" + (lv && lv.timerRunning ? (stage === "break" ? " break" : " running") : "");
+            $("mStage").textContent = !lv ? "No match live" :
+                stage === "ready" ? "Ready — start the round" :
+                stage === "round" ? (lv.timerRunning ? "Fight" : (s.remaining <= 0 ? "Time — deciding the round…" : "Paused")) :
+                stage === "decision" ? "Tied — decision needed" :
+                stage === "break" ? (lv.timerRunning ? "Rest" : "Break") : "Finished";
+            const cb = $("clockBtn");
+            cb.disabled = !lv || stage === "finished" || stage === "decision";
+            cb.textContent = lv && lv.timerRunning ? "PAUSE" : (stage === "ready" ? `START ROUND ${lv.round}` : "START");
+            cb.className = "clock-btn" + (lv && lv.timerRunning ? " pause" : "");
+
+            // scoring controls
+            const canScore = lv && ["ready", "round", "decision"].includes(stage);
+            for (const c of ["blue", "red"]) {
+                const v = s.values;
+                setHTML(c === "blue" ? "ctlBlue" : "ctlRed", `
+                    <div class="label">${c === "blue" ? "Blue (Chung)" : "Red (Hong)"}</div>
+                    <div class="tech-grid">${TECHS.map(([t, l]) => `<button class="tbtn" ${canScore ? "" : "disabled"} title="Shift + click: remove" onclick="tech('${c}','${t}',sign(event))"><span class="pm-p">+${v[t]}</span><span class="pm-m">−${v[t]}</span><small>${l}</small></button>`).join("")}</div>
+                    <div class="gj-grid">
+                        <button class="gjbtn" ${canScore ? "" : "disabled"} title="Shift + click: remove" onclick="gj('${c}',1,sign(event))"><span class="pm-p">+</span><span class="pm-m">−</span> Gam-jeom</button>
+                        <button class="gjbtn" ${canScore ? "" : "disabled"} title="Passivity in the last 10 s of a round: one gam-jeom, 2 points to the opponent (WT 2026). Shift + click: remove" onclick="gj('${c}',2,sign(event))"><span class="pm-p">+</span><span class="pm-m">−</span> GJ passive (2)</button>
+                    </div>
+                    <div class="shift-note">Shift held — buttons remove the last one of that kind in this round</div>`);
+            }
+
+            // rounds table
+            const rows = sm.rounds.map(r => {
+                const res = r.result;
+                const w = res ? (res.winner ? `<td class="${res.winner === "blue" ? "b" : "r"}">${res.winner.toUpperCase()} · ${esc(res.type)}</td>` : `<td>${esc(res.type)}</td>`) :
+                    `<td class="muted">${lv && r.round === lv.round ? "in progress" : "—"}</td>`;
+                return `<tr><td>R${r.round}</td><td class="b">${r.blue.score}</td><td class="r">${r.red.score}</td>
+                        <td>${r.blue.stats.gamjeom}/${r.red.stats.gamjeom}</td>${w}</tr>`;
+            }).join("");
+            setHTML("roundsTable", `<tr><th>Round</th><th>Blue</th><th>Red</th><th>GJ</th><th>Result</th></tr>${lv ? rows : ""}`);
+
+            // judge decisions
+            const recent = (lv && lv.recent) || [];
+            setHTML("feed", recent.length ? recent.slice().reverse().map(d => `
+                <div><span class="${d.corner === "blue" ? "b" : "r"}" style="color:${d.corner === "blue" ? "#93c5fd" : "#fca5a5"}">${d.corner.toUpperCase()} ${esc(s.labels.technique[d.tech] || d.tech)}</span>
+                <span>J${(d.judges || []).join(", J")}</span>
+                <span class="${d.ok ? "ok" : "no"}">${d.ok ? "✓ point" : "✗ " + esc(d.why || "not confirmed")}</span></div>`).join("")
+                : `<div class="muted">Nothing yet.</div>`);
+
+            // match card
+            const act = $("activateBtn");
+            act.disabled = !sel || (s.selectedIsLive && stage !== "finished");
+            act.textContent = s.selectedIsLive ? (stage === "finished" ? "Restart this match" : "This match is live") :
+                (lv && stage !== "finished" ? "Start this match (replaces the live one)" : "Start match");
+            setHTML("winBox", lv && lv.win ? `<div class="notice win">${lv.win.winner.toUpperCase()} wins · ${esc(lv.win.type)} · ${esc(lv.win.score)}<br><span style="font-weight:400">Result sent to Firebase (Firebase Sync).</span></div>` : "");
+            const pend = lv && lv.pendingDecision;
+            setHTML("decisionBox", stage === "decision" ? `<div class="notice warn">${esc(pend && pend.reason || "Tied")}. Who wins ${pend && pend.round ? "round " + pend.round : "the match"} by superiority?</div>
+                <div class="row2"><button class="btn bl" onclick="post('/round/winner',{corner:'blue',type:'SUP'})">Blue</button>
+                <button class="btn rd" onclick="post('/round/winner',{corner:'red',type:'SUP'})">Red</button></div>` : "");
+            $("endRoundBtn").disabled = stage !== "round";
+            $("nextRoundBtn").disabled = stage !== "break";
+            $("setTimeBtn").disabled = !lv || stage === "finished";
+            $("matchBlueBtn").disabled = $("matchRedBtn").disabled = !lv || stage === "finished";
+            $("reopenBtn").disabled = stage !== "finished";
+            $("editBtn").disabled = !lv;
+            if (!$("editorOverlay").classList.contains("hidden")) renderEditor();
+        }
+
+        // Shift held = remove mode (button labels switch to −1, −2, −3 …)
+        function setShift(on) { document.body.classList.toggle("shift", !!on); }
+        function sign(ev) { return ev && ev.shiftKey ? -1 : 1; }
+        document.addEventListener("keydown", (ev) => { if (ev.key === "Shift") setShift(true); });
+        document.addEventListener("keyup", (ev) => { if (ev.key === "Shift") setShift(false); });
+        for (const t of ["mousemove", "mousedown"]) document.addEventListener(t, (ev) => setShift(ev.shiftKey), { passive: true });
+        window.addEventListener("blur", () => setShift(false));
+
+        function toggleClock() { post("/timer/toggle"); }
+        function tech(corner, technique, delta) { post("/technique", { corner, technique, delta }); }
+        function gj(corner, points, delta) { post("/gamjeom", { corner, points, delta }); }
+        function activate() {
+            const lv = state.live;
+            if (lv && lv.stage !== "finished" && !confirm("Another match is live and not finished. Start this one instead?")) return;
+            if (state.selectedIsLive && !confirm("Start this match again from 0:0? Its scores are cleared.")) return;
+            post("/activate");
+        }
+        function setTime() {
+            const v = prompt("Clock (m:ss)", state.clock || "2:00");
+            if (!v) return;
+            const [m, sec] = v.includes(":") ? v.split(":") : [0, v];
+            const seconds = Number(m) * 60 + Number(sec);
+            if (!Number.isFinite(seconds) || seconds < 0) return alert("Use m:ss, e.g. 1:30");
+            post("/timer/set", { seconds });
+        }
+        function decideMatch(corner) {
+            const type = $("matchDecision").value;
+            if (!confirm(`${corner.toUpperCase()} wins the match by ${type}?`)) return;
+            post("/match/winner", { corner, type });
+        }
+        function reopen() {
+            if (!confirm("Reopen the finished match? The result already sent stays in Firestore until the match is decided again.")) return;
+            post("/match/reopen");
+        }
+        async function reloadSchedule() {
+            const btn = $("reloadBtn");
+            btn.disabled = true;
+            try { const r = await api("/reload", "POST"); await load(true); btn.textContent = `↻ Reloaded (${r.total})`; setTimeout(() => btn.innerHTML = "&#x21bb; Reload schedule", 2000); }
+            catch (e) { alert(e.message); } finally { btn.disabled = false; }
+        }
+
+        // judge QR: like True Poomsae, plus "discipline" so TrueVAR PE opens the kyorugi screen
+        function openQr(n) {
+            const payload = JSON.stringify({ tournamentId: state.tournamentId, courtId: state.courtId, judgeNumber: n, discipline: "kyorugi" });
+            $("qrTitle").textContent = `Judge ${n}`;
+            $("qrBox").innerHTML = "";
+            if (window.QRCode) new QRCode($("qrBox"), { text: payload, width: 220, height: 220, colorDark: "#0b0e14", colorLight: "#ffffff" });
+            else $("qrBox").textContent = "QR library not loaded (no internet?)";
+            $("qrText").textContent = payload;
+            show("qrOverlay");
+        }
+
+        // settings
+        const SETTINGS = [
+            ["judge_count", "Judges on this court", "number"], ["judges_required", "Judges needed for a point (0 = majority)", "number"],
+            ["agreement_window_ms", "Agreement window (ms)", "number"], ["rounds", "Rounds", "number"],
+            ["round_seconds", "Round time (s), if the match has none", "number"], ["break_seconds", "Break (s), if the match has none", "number"],
+            ["point_gap", "Point gap ends a round (0 = off)", "number"], ["gamjeom_limit", "Gam-jeoms that lose a round (0 = off)", "number"],
+            ["punch_points", "Punch", "number"], ["trunk_points", "Trunk kick", "number"], ["head_points", "Head kick", "number"],
+            ["turning_trunk_points", "Turning trunk kick", "number"], ["turning_head_points", "Turning head kick", "number"],
+            ["best_of_three", "Best of three rounds (off: total points)", "check"], ["auto_break", "Start the break by itself", "check"],
+            ["screen_red_left", "External screen: RED on the left (RED | BLUE)", "check"],
+            ["judge_layout", "Judges' tablets (TrueVAR PE) — a double tap on trunk / head is the turning kick", "layout"],
+        ];
+        const LAYOUTS = [["punch_trunk", "Punch +1, trunk +2"], ["punch_trunk_head", "Punch +1, trunk +2, head +3"]];
+        function openSettings() {
+            const v = state.settings;
+            $("settingsForm").innerHTML = SETTINGS.map(([k, l, t]) => t === "check"
+                ? `<label class="check"><input type="checkbox" id="set_${k}" ${v[k] ? "checked" : ""}> ${l}</label>`
+                : t === "layout"
+                ? `<div class="layout-pick"><label>${l}</label><div class="layout-opts">${LAYOUTS.map(([id, name]) => `
+                    <label class="layout-opt"><input type="radio" name="set_${k}" value="${id}" ${(v[k] || "punch_trunk") === id ? "checked" : ""}>${name}
+                        <img src="${API}/layout/${id}.png" alt="${name}"></label>`).join("")}</div></div>`
+                : `<div><label for="set_${k}">${l}</label><input type="number" id="set_${k}" value="${v[k]}"></div>`).join("");
+            show("settingsOverlay");
+        }
+        async function saveSettings() {
+            const values = {};
+            for (const [k, , t] of SETTINGS) values[k] = t === "check" ? $("set_" + k).checked
+                : t === "layout" ? (document.querySelector(`input[name="set_${k}"]:checked`) || {}).value
+                : Number($("set_" + k).value);
+            try { await api("/settings", "POST", values); hide("settingsOverlay"); await load(); }
+            catch (e) { alert("Not saved: " + e.message); }
+        }
+
+        // data editor
+        function openEditor() { renderEditor(); show("editorOverlay"); }
+        function renderEditor() {
+            const s = state, lv = s.live;
+            if (!lv) return;
+            const results = lv.roundResults || {};
+            setHTML("roundEdit", Array.from({ length: lv.roundCount }, (_, i) => i + 1).map(n => {
+                const r = results[n] || results[String(n)];
+                return `<div style="display:flex;gap:.5rem;align-items:center;margin-top:.35rem;font-size:.85rem">
+                    <span style="width:4rem">Round ${n}</span>
+                    <span style="flex:1" class="muted">${r ? (r.winner || "—").toUpperCase() + " · " + esc(r.type) : "no result"}</span>
+                    <button class="x" onclick="roundResult(${n},'blue')">Blue</button>
+                    <button class="x" onclick="roundResult(${n},'red')">Red</button>
+                    <button class="x" onclick="roundResult(${n},null)">Clear</button></div>`;
+            }).join(""));
+            setHTML("eventList", s.events.slice().reverse().map(e => `
+                <div><span>R${e.round}</span><span style="color:${e.corner === "blue" ? "#93c5fd" : "#fca5a5"}">${e.corner.toUpperCase()}</span>
+                <span>${esc(s.labels.technique[e.kind] || e.kind)}${e.kind === "gamjeom" && e.value === 2 ? " (passive, 2)" : ""}${e.kind === "adjust" ? " " + (e.value > 0 ? "+" : "") + e.value : ""}
+                <span class="muted"> · ${e.source === "judges" ? "J" + (e.judges || []).join(",J") : "operator"} · ${esc(e.clock || "")}</span></span>
+                <span></span><button class="x" onclick="deleteEvent('${e.id}')">✕</button></div>`).join("") || `<div class="muted">No scoring events.</div>`);
+        }
+        function roundResult(round, corner) {
+            const type = corner ? (prompt("Decision type (PTF, PTG, TB, SUP, PUN)", "SUP") || "").toUpperCase() : "SUP";
+            if (corner && !["PTF", "PTG", "TB", "SUP", "PUN"].includes(type)) return;
+            post("/round/result", { round, corner, type });
+        }
+        function deleteEvent(id) { if (confirm("Delete this scoring event?")) post("/event/delete", { id }); }
+        function addAdjust() {
+            const value = parseInt($("adjValue").value, 10);
+            if (!value) return;
+            post("/adjust", { corner: $("adjCorner").value, value });
+        }
+
+        // ── Keyboard shortcuts ─────────────────────────────────────────
+        //   Enter  start the round (ready), or the next round (break)
+        //   Space  start / stop the time
+        //   B / R  gam-jeom blue / red        N / T  double gam-jeom blue / red
+        // Gam-jeoms ask first: Enter gives it, Esc cancels.
+        let kConfirm = null;
+        function askGamjeom(corner, points, remove) {
+            const name = (state && state.live && state.live.corners[corner] && state.live.corners[corner].name) || "";
+            $("kConfirmTitle").textContent = `${corner === "blue" ? "BLUE" : "RED"} — ${remove ? "remove " : ""}${points === 2 ? "double gam-jeom" : "gam-jeom"}`;
+            $("kConfirmTitle").className = corner === "blue" ? "b" : "r";
+            $("kConfirmText").textContent = (name ? name + " · " : "") + (remove
+                ? "removes the last one given in this round"
+                : (points === 2 ? "2 points to the opponent" : "1 point to the opponent"));
+            $("kConfirmOk").textContent = remove ? "Remove it (Enter)" : "Give it (Enter)";
+            kConfirm = { corner, points, delta: remove ? -1 : 1 };
+            show("kConfirmOverlay");
+            $("kConfirmOk").focus();
+        }
+        function closeKConfirm(ok) {
+            const c = kConfirm;
+            kConfirm = null;
+            hide("kConfirmOverlay");
+            if (ok && c) gj(c.corner, c.points, c.delta);
+        }
+        function modalOpen() {
+            return ["settingsOverlay", "qrOverlay", "editorOverlay"].some(id => !$(id).classList.contains("hidden"));
+        }
+        const GJ_KEYS = { b: ["blue", 1], r: ["red", 1], n: ["blue", 2], t: ["red", 2] };
+        document.addEventListener("keydown", (ev) => {
+            if (kConfirm) {
+                if (ev.key === "Enter") { ev.preventDefault(); if (!ev.repeat) closeKConfirm(true); }
+                else if (ev.key === "Escape") { ev.preventDefault(); closeKConfirm(false); }
+                else if (ev.key === " ") ev.preventDefault();
+                return;
+            }
+            if (ev.ctrlKey || ev.altKey || ev.metaKey || modalOpen() || !state) return;
+            const tag = (ev.target && ev.target.tagName) || "";
+            if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || (ev.target && ev.target.isContentEditable)) return;
+            const lv = state.live, stage = lv && lv.stage, key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+
+            if (key === "Enter") {
+                // never "click" the focused button instead
+                ev.preventDefault();
+                if (ev.repeat || !lv) return;
+                if (stage === "ready") post("/timer/start");
+                else if (stage === "break") post("/round/next");
+            } else if (key === " ") {
+                ev.preventDefault();
+                if (ev.repeat || !lv || stage === "finished" || stage === "decision") return;
+                toggleClock();
+            } else if (GJ_KEYS[key]) {
+                ev.preventDefault();
+                if (ev.repeat) return;
+                if (!lv || !["ready", "round", "decision"].includes(stage)) return;
+                askGamjeom(...GJ_KEYS[key], ev.shiftKey);
+            }
+        });
+
+        load();
+    </script>
+</body>
+
+</html>

@@ -67,3 +67,4 @@ class TkStrikeListener(BaseListener):
         if self.transport:
             self.transport.close()
             self.logger.warning("Daedo UDP transport protocol channel severed.")
+            self.transport = None

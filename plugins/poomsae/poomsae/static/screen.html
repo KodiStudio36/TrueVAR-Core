@@ -956,6 +956,10 @@
         .bar-poomsae.current .bar-poomsae-name {
             color: #14110a;
         }
+
+        /* No native scrollbars (wheel / touch / keyboard scrolling still work) */
+        * { scrollbar-width: none; -ms-overflow-style: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     </style>
 </head>
 

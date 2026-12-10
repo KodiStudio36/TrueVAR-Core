@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>True Kyorugi — Scoreboard</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            background: #05070b; color: #fff; overflow: hidden;
+            font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+            display: grid; grid-template-rows: auto 1fr auto;
+        }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 1.2vh 2vw; background: #0d1119; font-size: 2.2vh; color: #aab3c5;
+        }
+        header b { color: #fff; }
+        .board { display: grid; grid-template-columns: 1fr 22vw 1fr; min-height: 0; }
+        .side { display: flex; flex-direction: column; justify-content: space-between; padding: 3vh 3vw; min-width: 0; }
+        .blue { background: linear-gradient(160deg, #1d4ed8, #0b1d5c); }
+        .red { background: linear-gradient(200deg, #dc2626, #4c0707); text-align: right; }
+        .name { font-size: 5.5vh; font-weight: 900; line-height: 1.05; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sub { font-size: 2.8vh; opacity: .85; margin-top: .6vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .score { font-size: 34vh; font-weight: 900; line-height: .9; font-variant-numeric: tabular-nums; }
+        .bottom { display: flex; justify-content: space-between; align-items: center; gap: 2vw; }
+        .red .bottom { flex-direction: row-reverse; }
+        /* Setting "RED on the left": RED | clock | BLUE */
+        .board.red-left .red { order: 1; text-align: left; }
+        .board.red-left .middle { order: 2; }
+        .board.red-left .blue { order: 3; text-align: right; }
+        .board.red-left .red .bottom { flex-direction: row; }
+        .board.red-left .blue .bottom { flex-direction: row-reverse; }
+        .gj { font-size: 4.5vh; font-weight: 900; background: rgba(0,0,0,.35); border-radius: 1vh; padding: .6vh 1.6vw; }
+        .gj small { font-size: 2.4vh; font-weight: 700; opacity: .8; margin-right: .6vw; }
+        .won { display: flex; gap: .8vw; }
+        .won span { width: 3.4vh; height: 3.4vh; border-radius: 50%; border: .5vh solid rgba(255,255,255,.7); }
+        .won span.on { background: #facc15; border-color: #facc15; }
+        .middle { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0d1119; gap: 1vh; }
+        .round { font-size: 3.6vh; font-weight: 800; letter-spacing: .1em; color: #aab3c5; }
+        .clock { font-size: 13vh; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .clock.running { color: #4ade80; }
+        .clock.break { color: #f59e0b; }
+        .stage { font-size: 2.6vh; color: #aab3c5; text-transform: uppercase; letter-spacing: .08em; }
+        .rounds { font-size: 2.4vh; color: #aab3c5; text-align: center; line-height: 1.6; }
+        .rounds .b { color: #93c5fd; font-weight: 800; } .rounds .r { color: #fca5a5; font-weight: 800; }
+        footer { padding: 1vh 2vw; background: #0d1119; font-size: 2vh; color: #6b7487; text-align: center; }
+        .winner {
+            position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            background: rgba(0,0,0,.72); flex-direction: column; gap: 2vh;
+        }
+        .winner .w { font-size: 9vh; font-weight: 900; padding: 2vh 5vw; border-radius: 2vh; }
+        .winner .w.blue { background: #1d4ed8; } .winner .w.red { background: #dc2626; }
+        .winner .t { font-size: 4vh; color: #e5e7eb; }
+        .hidden { display: none !important; }
+        .idle { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+                font-size: 4vh; color: #6b7487; background: #05070b; }
+
+        /* No native scrollbars (wheel / touch / keyboard scrolling still work) */
+        * { scrollbar-width: none; -ms-overflow-style: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+    </style>
+</head>
+
+<body>
+    <header><span id="cat"></span><span id="num"></span></header>
+    <div class="board">
+        <div class="side blue">
+            <div><div class="name" id="bName"></div><div class="sub" id="bSub"></div></div>
+            <div class="score" id="bScore">0</div>
+            <div class="bottom"><div class="gj"><small>GAM-JEOM</small><span id="bGj">0</span></div><div class="won" id="bWon"></div></div>
+        </div>
+        <div class="middle">
+            <div class="round" id="round">ROUND 1</div>
+            <div class="clock" id="clock">2:00</div>
+            <div class="stage" id="stage"></div>
+            <div class="rounds" id="rounds"></div>
+        </div>
+        <div class="side red">
+            <div><div class="name" id="rName"></div><div class="sub" id="rSub"></div></div>
+            <div class="score" id="rScore">0</div>
+            <div class="bottom"><div class="gj"><small>GAM-JEOM</small><span id="rGj">0</span></div><div class="won" id="rWon"></div></div>
+        </div>
+    </div>
+    <footer id="foot">TrueVAR · True Kyorugi</footer>
+    <div class="winner hidden" id="winner"><div class="w" id="wName"></div><div class="t" id="wType"></div></div>
+    <div class="idle" id="idle">Waiting for the next match…</div>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const DECISIONS = { PTF: "Final score", PTG: "Point gap", TB: "Tie-break", SUP: "Superiority", PUN: "Punitive declaration",
+                            RSC: "Referee stops contest", WDR: "Withdrawal", DSQ: "Disqualification", DQB: "Disqualification" };
+        // The clock ticks locally between polls (from the plugin's remaining time).
+        let lastState = null, stamp = 0;
+
+        function clockText() {
+            const lv = lastState && lastState.live;
+            if (!lv) return "0:00";
+            let left = lastState.remaining || 0;
+            if (lv.timerRunning) left = Math.max(0, left - (performance.now() - stamp) / 1000);
+            const s = Math.ceil(left);
+            return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+        }
+
+        function render() {
+            const s = lastState, lv = s && s.live;
+            $("idle").classList.toggle("hidden", !!lv);
+            if (!lv) return;
+            const sm = s.summary;
+            const redLeft = !!s.settings.screen_red_left;
+            document.querySelector(".board").classList.toggle("red-left", redLeft);
+            $("cat").innerHTML = `<b>${esc(lv.categoryLabel)}</b>${lv.roundPhaseLabel ? " · " + esc(lv.roundPhaseLabel) : ""}`;
+            $("num").textContent = `Match ${lv.displayNumber}`;
+            for (const [c, p] of [["blue", "b"], ["red", "r"]]) {
+                const k = lv.corners[c] || {};
+                $(p + "Name").textContent = k.name || "";
+                $(p + "Sub").textContent = [k.country, k.club].filter(Boolean).join(" · ");
+                $(p + "Score").textContent = sm.current[c];
+                $(p + "Gj").textContent = sm.gamjeom[c];
+                const need = s.settings.best_of_three ? Math.floor(s.settings.rounds / 2) + 1 : 0;
+                $(p + "Won").innerHTML = Array.from({ length: need }, (_, i) => `<span class="${i < sm.roundsWon[c] ? "on" : ""}"></span>`).join("");
+            }
+            $("round").textContent = lv.stage === "break" ? "BREAK" : `ROUND ${lv.round}`;
+            $("clock").className = "clock" + (lv.timerRunning ? (lv.stage === "break" ? " break" : " running") : "");
+            $("stage").textContent = { ready: "", round: lv.timerRunning ? "" : "Kal-yeo", decision: "Decision", break: "Rest", finished: "Final" }[lv.stage] || "";
+            $("rounds").innerHTML = sm.rounds.filter(r => r.result).map(r =>
+                `R${r.round}: ` + (redLeft
+                    ? `<span class="r">${r.red.score}</span> – <span class="b">${r.blue.score}</span>`
+                    : `<span class="b">${r.blue.score}</span> – <span class="r">${r.red.score}</span>`) +
+                (r.result.winner ? ` <span class="${r.result.winner[0]}">${r.result.winner.toUpperCase()}</span>` : "")).join("<br>");
+            const w = lv.win;
+            $("winner").classList.toggle("hidden", !w);
+            if (w) {
+                const name = (lv.corners[w.winner] || {}).name || w.winner.toUpperCase();
+                $("wName").textContent = name;
+                $("wName").className = "w " + w.winner;
+                $("wType").textContent = `wins · ${DECISIONS[w.type] || w.type} · ${w.score}`;
+            }
+        }
+
+        function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+        async function poll() {
+            try {
+                const res = await fetch("/api/true-kyorugi/state", { cache: "no-store" });
+                if (res.ok) { lastState = await res.json(); stamp = performance.now(); render(); }
+            } catch (_) { }
+            setTimeout(poll, 300);
+        }
+        setInterval(() => { $("clock").textContent = clockText(); }, 100);
+        poll();
+    </script>
+</body>
+
+</html>

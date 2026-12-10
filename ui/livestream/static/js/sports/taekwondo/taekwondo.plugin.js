@@ -4,6 +4,9 @@ const SCORE_TYPES = {
     '1': { label: 'PUNCH' },
     '2': { label: 'TRUNK' },
     '3': { label: 'HEAD' },
+    // turning bonus (the listener sends it as a second event after the kick)
+    '4': { label: 'TURNING TRUNK' },
+    '6': { label: 'TURNING HEAD' },
 };
 const EVENT_FLASH_MS = 3000;
 
@@ -28,8 +31,9 @@ function renderScoreBoxes(container, points, opponentPoints, currentRound) {
     const opponentRounds = Array.isArray(opponentPoints) ? opponentPoints.slice(0, currentRound) : [];
 
     rounds.forEach((round, i) => {
-        const opponentScore = opponentRounds[i]?.points ?? 0;
-        const isRoundWinner = (round.points ?? 0) > opponentScore && i != currentRound - 1;
+        // TkStrike sends scores as strings: compare as numbers ("10" > "9").
+        const opponentScore = Number(opponentRounds[i]?.points ?? 0);
+        const isRoundWinner = Number(round.points ?? 0) > opponentScore && i != currentRound - 1;
         const box = document.createElement('div');
         box.className = isRoundWinner ? 'point-box winner' : 'point-box';
         box.innerHTML = `<i class="main">${round.points ?? 0}</i>`;

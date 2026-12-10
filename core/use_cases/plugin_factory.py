@@ -14,6 +14,7 @@ from plugins.tkstrike.listener.gen2.plugin import TkStrikeListenerGen2Plugin
 from plugins.tkstrike.livestream_extension.plugin import TkStrikeLivestreamExtension
 from plugins.tkstrike.external_screen.plugin import TkStrikeExternalScreenPlugin
 from plugins.tkstrike.listener.gen3.plugin import TkStrikeListenerGen3Plugin
+from plugins.tkstrike.listener.universal.plugin import TkStrikeListenerUniversalPlugin
 from plugins.bout_cntrl.bout_cntrl.plugin import BoutCntrlPlugin
 from plugins.tkstrike.server.gen2.plugin import TkStrikeServerGen2Plugin
 from plugins.tkstrike.server.gen3.plugin import TkStrikeServerGen3Plugin
@@ -21,6 +22,7 @@ from plugins.tkstrike.tkstrike.gen2.plugin import TkStrikeGen2Plugin
 from plugins.universal.ai_cameraman.kyorugi.plugin import AICameramanKyorugiPlugin
 from plugins.universal.ai_cameraman.poomsae.plugin import AICameramanPoomsaePlugin
 from plugins.universal.integrated_livestream_extension.plugin import UniversalIntegratedLivestreamExtension
+from plugins.kyorugi.true_kyorugi.plugin import TrueKyorugiPlugin
 
 # === Taekwondo ===============
 TAEKWONDO = "Taekwondo".lower()
@@ -36,6 +38,11 @@ DAEDO = "DAEDO"
 EXTERNAL_TKSTRIKE_GEN3 = "External TkStrike Gen3"
 INTEGRATED_TKSTRIKE_GEN2 = "Integrated TkStrike Gen2"
 EXTERNAL_TKSTRIKE_GEN2 = "External TkStrike Gen2"
+
+
+# TrueVAR's own kyorugi scoring: judges on TrueVAR PE tablets (provider
+# "TrueVAR"; never the default mode on the website).
+TRUE_KYORUGI_SYSTEM = "True Kyorugi System"
 
 
 # === Box =====================
@@ -61,6 +68,8 @@ class PluginFactory:
     @staticmethod
     def build_stack(sport: str, discipline: str, provider: str, mode: str, is_stream: bool, is_public_register) -> List[Type[BasePlugin]]:
         """Determines exactly which plugins need to boot for this tournament."""
+        # The constants are lower case; the website stores "Kyorugi".
+        discipline = (discipline or "").strip().lower()
         
         # 1. Base Layer: GStreamer handles the hardware for everything
         # StreamClockPlugin: YouTube video position of every performance
@@ -77,7 +86,7 @@ class PluginFactory:
                     stack.append(TkStrikeServerGen3Plugin)
 
                 if mode == EXTERNAL_TKSTRIKE_GEN3:
-                    stack.append(TkStrikeListenerGen3Plugin)
+                    stack.append(TkStrikeListenerUniversalPlugin)   # Gen2 / Gen3 / FOP
                     stack.append(TkStrikeExternalScreenPlugin)
 
             else:
@@ -85,12 +94,15 @@ class PluginFactory:
                     stack.append(TkStrikeServerGen2Plugin)
 
                 if mode == INTEGRATED_TKSTRIKE_GEN2:
-                    stack.append(TkStrikeListenerGen2Plugin)
+                    stack.append(TkStrikeListenerUniversalPlugin)   # Gen2 / Gen3 / FOP
                     stack.append(TkStrikeGen2Plugin)
 
                 if mode == EXTERNAL_TKSTRIKE_GEN2:
-                    stack.append(TkStrikeListenerGen2Plugin)
+                    stack.append(TkStrikeListenerUniversalPlugin)   # Gen2 / Gen3 / FOP
                     stack.append(TkStrikeExternalScreenPlugin)
+
+        elif discipline == KYORUGI and mode == TRUE_KYORUGI_SYSTEM:
+            stack.append(TrueKyorugiPlugin)
 
         elif discipline == POOMSAE:
             stack.append(PoomsaeControlPlugin)
@@ -107,7 +119,9 @@ class PluginFactory:
             if discipline == KYORUGI:
                 # stack.append(AICameramanKyorugiPlugin)
 
-                if provider == DAEDO:
+                # True Kyorugi publishes the same scoreboard.* events as
+                # the TkStrike listener, so the same extension streams it.
+                if provider == DAEDO or mode == TRUE_KYORUGI_SYSTEM:
                     stack.append(TkStrikeLivestreamExtension)
 
             elif discipline == POOMSAE:

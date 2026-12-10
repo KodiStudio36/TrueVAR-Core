@@ -60,6 +60,7 @@ LIVE_UPDATE_EVENT = "poomsae.live_update"
 STAGE_CHANGED_EVENT = "poomsae.stage_changed"
 LIVE_RESYNC_EVENT = "poomsae.live_resync"   # in: publish LIVE_UPDATE_EVENT now
 LIVE_POLL_SECONDS = 0.4
+REGISTRY_CACHE_SECONDS = 2.0
 LIVE_HEARTBEAT_SECONDS = 3.0
 
 # ── Saving results to Firestore ─────────────────────────────────────────
@@ -564,6 +565,11 @@ class PoomsaeControlPlugin(BasePlugin):
         return base.model_copy(update=self._settings_override)
 
     def _rtdb_ref(self, path: str):
+        # The adapter knows how it is signed in (admin service account, or a
+        # signed-in user over REST, as in TrueVAR Lite): ask it when it can.
+        if hasattr(type(self.db), "rtdb_reference"):
+            return self.db.rtdb_reference(
+                f"tournaments/{self.tournament_id}/courts/{self.court_id}/{path}")
         from firebase_admin import db as rtdb
         # Same Firebase app the adapter uses, if it exposes one; else the
         # default app.
@@ -982,6 +988,7 @@ class PoomsaeControlPlugin(BasePlugin):
             for number in existing_numbers:
                 if number > target_count:
                     await self.db.delete_judge_slot(self.tournament_id, self.court_id, number)
+            self._registry_cache = None   # the panel shows the new slots at once
 
     # ── TIMER MODEL ───────────────────────────────────────────────────
     # No stage auto-starts a countdown. Only the poomsae stages have a
@@ -1491,6 +1498,16 @@ class PoomsaeControlPlugin(BasePlugin):
             view = {"error": str(exc), "generatedAt": datetime.now(timezone.utc).isoformat()}
         await self.db.update_live_state(self.tournament_id, self.court_id, {"judgeCategoryResults": view})
 
+    async def _cached_registry(self) -> dict:
+        """The judges registry for /state, re-read at most every
+        REGISTRY_CACHE_SECONDS (the panel polls /state constantly)."""
+        cached = getattr(self, "_registry_cache", None)
+        if cached and time.monotonic() - cached[0] < REGISTRY_CACHE_SECONDS:
+            return cached[1]
+        registry = _normalize_firebase_map(await self.db.fetch_judges_registry(self.tournament_id, self.court_id))
+        self._registry_cache = (time.monotonic(), registry)
+        return registry
+
     # ── Poll loop: judges + automatic stages ─────────────────────────────
     async def _poll_loop(self) -> None:
         """Once a second: judge submissions (during a poomsae) and the
@@ -1788,8 +1805,11 @@ class PoomsaeControlPlugin(BasePlugin):
             live = None
             judges_registry = None
             if self.tournament_id and self.court_id:
-                live = await self.db.fetch_live_state(self.tournament_id, self.court_id)
-                judges_registry = _normalize_firebase_map(await self.db.fetch_judges_registry(self.tournament_id, self.court_id))
+                # One round-trip instead of two: the live state is read now,
+                # the judges registry (changes rarely) at most every 2 s.
+                live, judges_registry = await asyncio.gather(
+                    self.db.fetch_live_state(self.tournament_id, self.court_id),
+                    self._cached_registry())
             selected = self.current_match
             live_match = self.live_match
             bounds = self._category_bounds(self.active_index) if selected else (0, 0)

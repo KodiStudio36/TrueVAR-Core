@@ -1,6 +1,7 @@
 import asyncio
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from core.log_hub import log_hub
 from plugins.base_plugin import BasePlugin, Namespace
 from plugins.tkstrike.listener.gen2.listener import TkStrikeListener
 from plugins.tkstrike.listener.gen2.settings import TkStrikeListenerSettings
@@ -47,8 +48,22 @@ class TkStrikeListenerGen2Plugin(BasePlugin):
         def on_clock(clk: str):
             asyncio.create_task(bus.publish("scoreboard.clock_update", {"clk": clk}))
 
-        def on_event(event_name: str, data: dict={}):
+        def on_event(event_name: str, data: dict | None = None):
+            data = {} if data is None else data
+            # Same log lines as the Gen3 listener (dashboard / TkStrike panel).
+            from plugins.tkstrike.listener.gen3.plugin import _event_summary
+            log_hub.push("scoreboard", _event_summary(event_name, data), event=event_name)
             asyncio.create_task(bus.publish(f"scoreboard.{event_name}", data))
+
+        def on_raw(line: str):
+            # Runs BEFORE the packet is parsed: it must never raise.
+            try:
+                log_hub.push("udp", line)
+            except Exception:
+                pass
+
+        def on_error(message: str):
+            log_hub.push("udp", message, level="error")
 
         self.listener = TkStrikeListener(
             logger=self.logger,
@@ -56,13 +71,17 @@ class TkStrikeListenerGen2Plugin(BasePlugin):
             on_clock=on_clock,
             on_event=on_event,
         )
-        await self.listener.connect_to_hardware(settings.bind_host, settings.bind_port)
-        self.logger.info(f"Kyorugi listener active on {settings.bind_host}:{settings.bind_port}")
+        ok = await self.listener.connect_to_hardware(
+            settings.bind_host, settings.bind_port, log_callback=on_raw, error_callback=on_error)
+        if ok:
+            self.logger.info(f"Kyorugi listener active on {settings.bind_host}:{settings.bind_port}")
+            log_hub.push("udp", f"Listening for TkStrike Gen2 on UDP {settings.bind_host}:{settings.bind_port}")
 
     async def stop(self) -> None:
         if self.listener:
             await self.listener.disconnect()
             self.listener = None
+            log_hub.push("udp", "TkStrike Gen2 listener stopped", level="warning")
 
     async def on_settings_changed(self, new_settings: TkStrikeListenerSettings) -> None:
         self.logger.info("Listener settings changed — rebinding.")

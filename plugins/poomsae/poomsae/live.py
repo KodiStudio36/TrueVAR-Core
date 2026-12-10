@@ -41,10 +41,10 @@ SHOWING_RESULTS = {"results_1": "poomsae1", "results_2": "poomsae2"}
 
 # Same IOC → ISO-2 table the kyorugi listener uses for flagcdn flags.
 try:
-    from plugins.tkstrike.listener.gen3.parser import ALPHA3_TO_ALPHA2
+    from plugins.tkstrike.listener.universal.countries import ALPHA3_TO_ALPHA2
 except Exception:
     try:
-        from plugins.tkstrike.listener.gen3.parser import ALPHA3_TO_ALPHA2
+        from plugins.tkstrike.listener.universal.countries import ALPHA3_TO_ALPHA2
     except Exception:  # pragma: no cover — flags just fall back to "un"
         ALPHA3_TO_ALPHA2 = {}
 

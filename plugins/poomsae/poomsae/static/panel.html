@@ -41,7 +41,7 @@
         .topbar {
             display: flex;
             align-items: center;
-            gap: 1.5rem;
+            gap: 0.6rem 1.5rem;
             padding: 0.6rem 1.25rem;
             background: var(--panel);
             border-bottom: 1px solid var(--border);
@@ -62,6 +62,12 @@
             padding: 0.4rem 0.7rem;
             cursor: pointer;
             font-size: 0.85rem;
+            white-space: nowrap;
+        }
+
+        .topbar > .nav-arrow,
+        .topbar > .topbar-title {
+            flex-shrink: 0;
         }
 
         .nav-arrow:disabled {
@@ -87,6 +93,43 @@
             font-size: 0.78rem;
             color: var(--muted);
             margin-top: 0.1rem;
+        }
+
+        /* Each info line stays one line; cut with … if it really can't fit. */
+        .topbar-meta,
+        .topbar-center .live-line {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Not enough room beside the buttons (smaller screens, or extra
+           buttons added to the bar): the match info gets its own full-width
+           row under them, instead of being squeezed to one word per line.
+           Set by fitTopbar() below, from the space actually left. */
+        .topbar.stacked {
+            flex-wrap: wrap;
+        }
+
+        .topbar.stacked .topbar-center {
+            order: 99;
+            flex-basis: 100%;
+            padding-top: 0.45rem;
+            border-top: 1px solid var(--border);
+            /* the full-width row has room: category · meta · live on ONE line */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .topbar.stacked .topbar-center > * {
+            margin-top: 0;
+            min-width: 0;
+        }
+
+        .topbar.stacked .topbar-center > *:empty {
+            display: none;
         }
 
         .topbar-meta .accent {
@@ -959,6 +1002,10 @@
             background: #7f1d1d;
             color: #fecaca;
         }
+
+        /* No native scrollbars (wheel / touch / keyboard scrolling still work) */
+        * { scrollbar-width: none; -ms-overflow-style: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     </style>
 </head>
 
@@ -1108,6 +1155,26 @@
     </div>
 
     <script>
+        // Top bar: put the match info on its own row when the buttons leave
+        // it less than TOPBAR_CENTER_MIN px (see .topbar.stacked). Measured,
+        // not a fixed breakpoint: the bar's buttons vary (the desktop app
+        // adds "External screen" after #reloadBtn).
+        (function fitTopbarSetup() {
+            const TOPBAR_CENTER_MIN = 320;
+            const bar = document.querySelector(".topbar");
+            const center = bar && bar.querySelector(".topbar-center");
+            if (!bar || !center) return;
+            function fitTopbar() {
+                bar.classList.remove("stacked");
+                if (center.getBoundingClientRect().width < TOPBAR_CENTER_MIN) bar.classList.add("stacked");
+            }
+            window.fitTopbar = fitTopbar;
+            window.addEventListener("resize", fitTopbar);
+            new MutationObserver(fitTopbar).observe(bar, { childList: true });
+            if (window.ResizeObserver) new ResizeObserver(fitTopbar).observe(center);
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTopbar);
+            fitTopbar();
+        })();
         // ── Stages — mirror plugin.py ────────────────────────────────────
         const STAGE_ORDER = ["preparation", "poomsae_1", "results_1", "poomsae_2", "results_2", "final_results", "category_results"];
         const STAGE_LABELS = {
@@ -1162,14 +1229,30 @@
             return fallback;
         }
 
+        // `seq`: a /state answer that was asked for BEFORE a newer one has
+        // already been shown is dropped, so a slow poll never puts an old
+        // state back on screen after a click.
+        let stateSeq = 0, shownStateSeq = 0;
         async function loadState() {
+            const mySeq = ++stateSeq;
             try {
-                state = await api("/state");
+                const st = await api("/state");
+                if (mySeq < shownStateSeq) return;
+                shownStateSeq = mySeq;
+                state = st;
                 render();
             } catch (err) {
                 console.error("Failed to load state", err);
             }
         }
+
+        // Rewrite an element only when its HTML really changed: replacing a
+        // button on every poll swallowed clicks (pressed on one element,
+        // released on its replacement → no click).
+        function setEl(el, html) {
+            if (el._html !== html) { el.innerHTML = html; el._html = html; }
+        }
+        function setHTML(id, html) { setEl(document.getElementById(id), html); }
 
         // ── Judge QR ─────────────────────────────────────────────────────
         // The QR payload carries the judge number directly —
@@ -1345,11 +1428,11 @@
             const el = document.getElementById("judgeChipsEl");
             const registry = (state && state.judgesRegistry) || {};
             const numbers = Object.keys(registry).map(Number).filter(isValidJudgeNumber).sort((a, b) => a - b);
-            el.innerHTML = numbers.map(n => `
+            setEl(el, numbers.map(n => `
             <div class="judge-chip" onclick="openJudgeQrModal(${n})">
                 <span>Judge ${n}</span>
             </div>
-        `).join("");
+        `).join(""));
         }
 
         async function reloadSchedule() {
@@ -1466,10 +1549,10 @@
             if (!state || !state.match) {
                 document.getElementById("categoryLine").textContent = "No match scheduled on this court.";
                 document.getElementById("metaLine").textContent = "";
-                document.getElementById("cornersEl").innerHTML = "";
-                document.getElementById("lifecycleEl").innerHTML = "";
-                document.getElementById("queuePanelEl").innerHTML = "";
-                document.getElementById("liveLine").innerHTML = "";
+                setHTML("cornersEl", "");
+                setHTML("lifecycleEl", "");
+                setHTML("queuePanelEl", "");
+                setHTML("liveLine", "");
                 renderActions(false, true, null, (state && state.settings) || {}, {});
                 return;
             }
@@ -1496,7 +1579,7 @@
             document.getElementById("nextCategoryBtn").disabled = !nav.hasNext;
 
             if (isLive && state.stage === "category_results") {
-                document.getElementById("cornersEl").innerHTML = categoryPreviewHtml(live.categoryResults);
+                setHTML("cornersEl", categoryPreviewHtml(live.categoryResults));
             } else {
                 renderCorners(isLive ? (live.corners || {}) : (state.selectedCorners || {}), m.red == null,
                     isLive ? (live.resultsRoundKey || STAGE_TO_ROUND_KEY[state.stage] || null) : null, isLive);
@@ -1520,17 +1603,17 @@
         function renderArchive(archive, onResults) {
             const el = document.getElementById("archiveLine");
             if (!archive) {
-                el.innerHTML = onResults ? `<span class="archive archive--failed">Result not saved</span> <button onclick="saveResults()">Save result</button>` : "";
+                setEl(el, onResults ? `<span class="archive archive--failed">Result not saved</span> <button onclick="saveResults()">Save result</button>` : "");
                 return;
             }
             if (archive.state === "saved") {
-                el.innerHTML = `<span class="archive archive--saved">✓ Result saved</span>`;
+                setEl(el, `<span class="archive archive--saved">✓ Result saved</span>`);
             } else if (archive.state === "saving") {
-                el.innerHTML = `<span class="archive archive--saving">Saving result…</span>`
-                    + (onResults ? ` <button onclick="saveResults()" title="Nothing came back from Firebase Sync — is it running and enabled?">Retry</button>` : "");
+                setEl(el, `<span class="archive archive--saving">Saving result…</span>`
+                    + (onResults ? ` <button onclick="saveResults()" title="Nothing came back from Firebase Sync — is it running and enabled?">Retry</button>` : ""));
             } else {
-                el.innerHTML = `<span class="archive archive--failed" title="${escapeHtml(archive.error || "")}">✕ Save failed${archive.error ? `: ${escapeHtml(archive.error)}` : ""}</span>`
-                    + (onResults ? ` <button onclick="saveResults()">Retry</button>` : "");
+                setEl(el, `<span class="archive archive--failed" title="${escapeHtml(archive.error || "")}">✕ Save failed${archive.error ? `: ${escapeHtml(archive.error)}` : ""}</span>`
+                    + (onResults ? ` <button onclick="saveResults()">Retry</button>` : ""));
             }
         }
 
@@ -1545,8 +1628,8 @@
 
         function renderCorners(corners, isSolo, roundKey, isLive) {
             const el = document.getElementById("cornersEl");
-            el.innerHTML = renderCorner(corners.blue, "blue", roundKey, isLive)
-                + (isSolo ? "" : renderCorner(corners.red, "red", roundKey, isLive));
+            setEl(el, renderCorner(corners.blue, "blue", roundKey, isLive)
+                + (isSolo ? "" : renderCorner(corners.red, "red", roundKey, isLive)));
         }
 
         function renderCorner(corner, side, roundKey, isLive) {
@@ -1698,7 +1781,7 @@
 
         function renderQueuePanel(categoryMatches) {
             const el = document.getElementById("queuePanelEl");
-            el.innerHTML = categoryMatches.map(m => `
+            setEl(el, categoryMatches.map(m => `
                 <div class="queue-item ${m.isActive ? "active" : ""}" title="${m.isLive ? "On the floor now" : "Select — click Preparation to put it on the floor"}" onclick="jumpToMatch(${escapeHtml(JSON.stringify(m.id))})">
                     <div class="queue-item-header">
                         <span>${escapeHtml(m.roundPhaseLabel || m.roundPhase || "")}${m.isLive ? `<span class="queue-live-tag">LIVE</span>` : ""}</span>
@@ -1708,7 +1791,7 @@
                         ${escapeHtml(m.blueName || "—")}${m.redName ? " vs " + escapeHtml(m.redName) : ""}
                     </div>
                 </div>
-            `).join("");
+            `).join(""));
 
             const activeEl = el.querySelector(".queue-item.active");
             if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
@@ -1721,7 +1804,7 @@
         function renderLifecycle({ stage: currentStage, isLive, poomsae, count, nextStage, settings, settingsLoaded, autoAdvance }) {
             const el = document.getElementById("lifecycleEl");
             const currentIdx = isLive ? STAGE_ORDER.indexOf(currentStage) : -1;
-            el.innerHTML = STAGE_ORDER.map((stage, i) => {
+            setEl(el, STAGE_ORDER.map((stage, i) => {
                 const skipped = SECOND_POOMSAE_STAGES.includes(stage) && count < 2;
                 const clickable = !skipped && (isLive || stage === "preparation");
                 let cls = "stage-pill";
@@ -1760,7 +1843,7 @@
                 return `<div class="${cls}"${onclick}${title ? ` title="${escapeHtml(title)}"` : ""}>
                         <div class="stage-pill-main">${STAGE_LABELS[stage]}${sub}</div>${toggle}
                     </div>${arrow}`;
-            }).join("");
+            }).join(""));
         }
 
         function autoHint(stage, settings) {
@@ -1789,11 +1872,11 @@
         function renderLiveLine(liveMatch, isLive) {
             const el = document.getElementById("liveLine");
             if (isLive) {
-                el.innerHTML = `<span class="live-dot"></span>Live on screen`;
+                setEl(el, `<span class="live-dot"></span>Live on screen`);
             } else if (liveMatch) {
-                el.innerHTML = `<span class="live-dot"></span>Live: №${escapeHtml(liveMatch.displayNumber)} ${escapeHtml(liveMatch.category)} · <button onclick="jumpToMatch(${escapeHtml(JSON.stringify(liveMatch.id))})">go to live match</button>`;
+                setEl(el, `<span class="live-dot"></span>Live: №${escapeHtml(liveMatch.displayNumber)} ${escapeHtml(liveMatch.category)} · <button onclick="jumpToMatch(${escapeHtml(JSON.stringify(liveMatch.id))})">go to live match</button>`);
             } else {
-                el.innerHTML = `<span class="text-muted">Nothing live — select a match and click Preparation</span>`;
+                setEl(el, `<span class="text-muted">Nothing live — select a match and click Preparation</span>`);
             }
         }
 
@@ -1815,10 +1898,10 @@
             const disabled = penaltyOk ? "" : "disabled";
             const title = penaltyOk ? "" : ` title="Available during a poomsae or its results"`;
             const name = c => escapeHtml(((corners || {})[c] || {}).name || (c === "blue" ? "Blue" : "Red"));
-            document.getElementById("penaltyGroup").innerHTML = isSolo
+            setHTML("penaltyGroup", isSolo
                 ? `<button class="penalty-btn" ${disabled}${title} onclick="givePenalty('blue')">Penalty (${amount})</button>`
                 : `<button class="penalty-btn corner-blue-btn" ${disabled}${title} onclick="givePenalty('blue')">Penalty (${amount})<small>${name("blue")}</small></button>
-                   <button class="penalty-btn corner-red-btn" ${disabled}${title} onclick="givePenalty('red')">Penalty (${amount})<small>${name("red")}</small></button>`;
+                   <button class="penalty-btn corner-red-btn" ${disabled}${title} onclick="givePenalty('red')">Penalty (${amount})<small>${name("red")}</small></button>`);
 
             // Disqualify / Reinstate: any time the match is on the floor.
             const dqDisabled = isLive ? "" : ` disabled title="Available while the match is live"`;
@@ -1826,7 +1909,7 @@
                 const on = ((liveCorners || {})[c] || {}).disqualified === true;
                 return `<button class="penalty-btn dq-btn ${isSolo ? "" : `dq-${c}`} ${on ? "on" : ""}"${dqDisabled} onclick="setDisqualified('${c}', ${!on})">${on ? "Reinstate" : "Disqualify"}${isSolo ? "" : `<small>${name(c)}</small>`}</button>`;
             };
-            document.getElementById("dqGroup").innerHTML = isSolo ? dqButton("blue") : dqButton("blue") + dqButton("red");
+            setHTML("dqGroup", isSolo ? dqButton("blue") : dqButton("blue") + dqButton("red"));
         }
 
         // ── Timer ────────────────────────────────────────────────────────
@@ -1906,8 +1989,12 @@
             return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
         }
 
-        loadState();
-        setInterval(loadState, 2000);
+        // Poll every 2 s, one request at a time (setInterval piled requests
+        // up whenever the cloud answered slowly).
+        (async function poll() {
+            await loadState();
+            setTimeout(poll, 2000);
+        })();
     </script>
 </body>
 

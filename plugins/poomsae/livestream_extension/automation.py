@@ -200,6 +200,8 @@ class PoomsaeStreamAutomation(BaseAutomationEngine):
         flashes = self._deductions.update(data, self.settings.deduction_window_seconds)
         if data.get("live_score") is False:
             flashes = []
+        if not self.settings.flash_minor_deductions:
+            flashes = [f for f in flashes if f["amount"] >= 0.3 - 1e-6]
         for flash in flashes:
             await self.broadcaster.emit_to_namespace(
                 "deduction_flash", {"event": "update", "data": flash}

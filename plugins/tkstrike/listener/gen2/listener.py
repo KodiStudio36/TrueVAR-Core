@@ -4,12 +4,14 @@ from plugins.tkstrike.listener.gen2.parser import TkStrikeStateEngine
 
 class TkStrikeUDPLifecycleProtocol(asyncio.DatagramProtocol):
     """Low-level AsyncIO datagram socket engine."""
-    def __init__(self, parser: TkStrikeStateEngine, logger, log_callback):
+    def __init__(self, parser: TkStrikeStateEngine, logger, log_callback, error_callback=None):
         self.parser = parser
         self.logger = logger
         self.log_callback = log_callback
+        self.error_callback = error_callback
 
     def datagram_received(self, data, addr):
+        message = ""
         try:
             message = data.decode(errors='ignore').strip()
             if message:
@@ -18,6 +20,13 @@ class TkStrikeUDPLifecycleProtocol(asyncio.DatagramProtocol):
                 self.parser.parse_string(message)
         except Exception as e:
             self.logger.error("Error processing inbound Daedo packet", error=str(e))
+            if self.error_callback:
+                self.error_callback(f"Parser error on [{addr[0]}] {message!r}: {e}")
+
+    def error_received(self, exc):
+        self.logger.error("Daedo UDP socket error", error=str(exc))
+        if self.error_callback:
+            self.error_callback(f"UDP socket error: {exc}")
 
 class TkStrikeListener(BaseListener):
     """Manages the lifecycle of the Async UDP Server without PyQt threads."""
@@ -32,21 +41,27 @@ class TkStrikeListener(BaseListener):
         self.transport = None
         self.protocol = None
 
-    async def connect_to_hardware(self, ip: str, port: int, log_callback=None):
+    async def connect_to_hardware(self, ip: str, port: int, log_callback=None, error_callback=None) -> bool:
         loop = asyncio.get_running_loop()
         default_logger = lambda msg: self.logger.info(f"[Daedo Raw Log] {msg}")
-        
+
         self.logger.info(f"Binding Daedo UDP Listener to {ip}:{port}...")
         try:
             self.transport, self.protocol = await loop.create_datagram_endpoint(
-                lambda: TkStrikeUDPLifecycleProtocol(self.parser, self.logger, log_callback or default_logger),
+                lambda: TkStrikeUDPLifecycleProtocol(
+                    self.parser, self.logger, log_callback or default_logger, error_callback),
                 local_addr=(ip, port)
             )
             self.logger.info(f"Daedo network listener safely active on {ip}:{port}")
+            return True
         except Exception as e:
             self.logger.error(f"Fatal assignment failure matching to port {port}", error=str(e))
+            if error_callback:
+                error_callback(f"Could not bind UDP {ip}:{port}: {e}")
+            return False
 
     async def disconnect(self):
         if self.transport:
             self.transport.close()
+            self.transport = None
             self.logger.warning("Daedo UDP transport protocol channel severed.")

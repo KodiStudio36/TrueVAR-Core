@@ -13,6 +13,7 @@ class Namespace:
     TKSTRIKE = "TkStrike"
     BOUT_CNTRL = "Bout Cntrl"
     UNIVERSAL = "Universal"
+    TRUEVAR = "TrueVAR"
 
 class PluginState(str, Enum):
     IDLE = "idle"           # instantiated, not started yet

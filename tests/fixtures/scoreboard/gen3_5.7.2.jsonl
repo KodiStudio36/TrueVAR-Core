@@ -1,0 +1,249 @@
+{"system": "gen3", "version": "5.7.2", "tag": "full-run", "notes": "real sensors + judges, hit level X, round time Y", "udp_ports": [9998], "bind": "0.0.0.0", "forward": "", "host": "arch", "os": "Linux-7.2.14-arch1-1-x86_64-with-glibc2.44", "python": "3.14.9", "started": "2026-12-10T20:03:57", "format": 2, "k": "meta", "t": 1796929437.0555131, "seq": 1}
+{"k": "step", "event": "start", "id": "conn_app_start", "title": "Start the scoring software", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null}, "t": 1796929437.0556357, "seq": 2}
+{"k": "step", "event": "end", "id": "conn_app_start", "title": "Start the scoring software", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null, "d_blue": null, "d_red": null, "pkts": []}, "duration": 18.818, "t": 1796929455.873587, "seq": 3}
+{"k": "step", "event": "start", "id": "conn_udp_on", "title": "Enable / connect the UDP output", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null}, "t": 1796929455.8740225, "seq": 4}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:64285", "hex": "55647020506f7274203939393820646973636f6e6e65637465643b0d0a", "text": "Udp Port 9998 disconnected;\r\n", "t": 1796929506.083379, "seq": 5}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:60023", "hex": "55647020506f7274203939393820636f6e6e65637465643b0d0a", "text": "Udp Port 9998 connected;\r\n", "t": 1796929507.0404289, "seq": 6}
+{"k": "step", "event": "end", "id": "conn_udp_on", "title": "Enable / connect the UDP output", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null, "d_blue": null, "d_red": null, "pkts": ["Udp Port 9998 disconnected;", "Udp Port 9998 connected;"]}, "duration": 90.822, "t": 1796929546.6964262, "seq": 7}
+{"k": "step", "event": "start", "id": "conn_receiver", "title": "Connect the receiver / sensor hardware", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null}, "t": 1796929546.6965618, "seq": 8}
+{"k": "step", "event": "end", "id": "conn_receiver", "title": "Connect the receiver / sensor hardware", "result": "skip", "blue": "", "red": "", "note": "", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null, "d_blue": null, "d_red": null, "pkts": []}, "duration": 19.702, "t": 1796929566.3985744, "seq": 9}
+{"k": "step", "event": "start", "id": "conn_judges", "title": "Connect the judges' joysticks", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null}, "t": 1796929566.3988132, "seq": 10}
+{"k": "step", "event": "end", "id": "conn_judges", "title": "Connect the judges' joysticks", "result": "skip", "blue": "", "red": "", "note": "", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null, "d_blue": null, "d_red": null, "pkts": []}, "duration": 2.337, "t": 1796929568.7361999, "seq": 11}
+{"k": "step", "event": "start", "id": "idle", "title": "Baseline: do nothing for 15 s", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null}, "t": 1796929568.7363276, "seq": 12}
+{"k": "step", "event": "end", "id": "idle", "title": "Baseline: do nothing for 15 s", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null, "d_blue": null, "d_red": null, "pkts": []}, "duration": 4.821, "t": 1796929573.5573413, "seq": 13}
+{"k": "step", "event": "start", "id": "load_match", "title": "Load a match", "det": {"blue": null, "red": null, "gj_blue": null, "gj_red": null, "round": null}, "t": 1796929573.5575047, "seq": 14}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:57327", "hex": "55647020506f7274203939393820646973636f6e6e65637465643b0d0a", "text": "Udp Port 9998 disconnected;\r\n", "t": 1796929646.3034685, "seq": 15}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "55647020506f7274203939393820636f6e6e65637465643b0d0a", "text": "Udp Port 9998 connected;\r\n", "t": 1796929646.918848, "seq": 16}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929656.9949658, "seq": 17}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "62726b3b30303a33300d0a", "text": "brk;00:30\r\n", "t": 1796929656.9952068, "seq": 18}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796929656.9956305, "seq": 19}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929657.0156727, "seq": 20}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7072653b46696768744c6f616465640d0a", "text": "pre;FightLoaded\r\n", "t": 1796929657.0235505, "seq": 21}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7265663b3b3b6a75313b3b3b6a75323b3b3b74613b3b3b0d0a", "text": "ref;;;ju1;;;ju2;;;ta;;;\r\n", "t": 1796929657.023811, "seq": 22}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6174313b4d6f636b20312e3b4d6f636b204174686c6574652031323b53564b3b6174323b4d6f636b20312e3b4d6f636b204174686c6574652031383b53564b0d0a", "text": "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK\r\n", "t": 1796929657.024703, "seq": 23}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6d63683b3130333b5175617274657266696e616c733b4b796f7275676920707570696c732031206d656e202d33366b673b313b233030303066663b234646464646463b236666303030303b234646464646463b586744475739764456726f476e4a56306c54686d5f3130333b507570696c7320313b333b36303b636e74446f776e3b31303b353b0d0a", "text": "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;\r\n", "t": 1796929657.0249767, "seq": 24}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7767313b303b7767323b300d0a", "text": "wg1;0;wg2;0\r\n", "t": 1796929657.0259316, "seq": 25}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7772643b7264313b303b7264323b303b7264333b300d0a", "text": "wrd;rd1;0;rd2;0;rd3;0\r\n", "t": 1796929657.0268095, "seq": 26}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7331313b303b7332313b303b7331323b303b7332323b303b7331333b303b7332333b300d0a", "text": "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0\r\n", "t": 1796929657.02975, "seq": 27}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7363313b303b7363323b300d0a", "text": "sc1;0;sc2;0\r\n", "t": 1796929657.0299704, "seq": 28}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929657.0300388, "seq": 29}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "726e643b310d0a", "text": "rnd;1\r\n", "t": 1796929657.030085, "seq": 30}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7375703b300d0a", "text": "sup;0\r\n", "t": 1796929657.0301294, "seq": 31}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7264793b466967687452656164790d0a", "text": "rdy;FightReady\r\n", "t": 1796929657.0301723, "seq": 32}
+{"k": "step", "event": "end", "id": "load_match", "title": "Load a match", "result": "ok", "blue": "", "red": "", "note": "1:00,0:30,10 hit level", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": null, "d_red": null, "pkts": ["Udp Port 9998 disconnected;", "Udp Port 9998 connected;", "pre;FightLoaded", "ref;;;ju1;;;ju2;;;ta;;;", "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK", "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;", "wg1;0;wg2;0", "wrd;rd1;0;rd2;0;rd3;0", "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0", "sc1;0;sc2;0", "rnd;1", "sup;0", "rdy;FightReady"]}, "duration": 90.853, "t": 1796929664.4101305, "seq": 33}
+{"k": "step", "event": "start", "id": "reload_match", "title": "Load a DIFFERENT match, then the first one again", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929664.4102592, "seq": 34}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929677.5117126, "seq": 35}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "62726b3b30303a33300d0a", "text": "brk;00:30\r\n", "t": 1796929677.5119417, "seq": 36}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796929677.511991, "seq": 37}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929677.5238748, "seq": 38}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7072653b46696768744c6f616465640d0a", "text": "pre;FightLoaded\r\n", "t": 1796929677.5356603, "seq": 39}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7265663b3b3b6a75313b3b3b6a75323b3b3b74613b3b3b0d0a", "text": "ref;;;ju1;;;ju2;;;ta;;;\r\n", "t": 1796929677.535906, "seq": 40}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6174313b4d6f636b20312e3b4d6f636b204174686c6574652031323b53564b3b6174323b4d6f636b20312e3b4d6f636b204174686c6574652031383b53564b0d0a", "text": "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK\r\n", "t": 1796929677.53596, "seq": 41}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6d63683b3130333b5175617274657266696e616c733b4b796f7275676920707570696c732031206d656e202d33366b673b313b233030303066663b234646464646463b236666303030303b234646464646463b586744475739764456726f476e4a56306c54686d5f3130333b507570696c7320313b333b36303b636e74446f776e3b31303b353b0d0a", "text": "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;\r\n", "t": 1796929677.5360112, "seq": 42}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7767313b303b7767323b300d0a", "text": "wg1;0;wg2;0\r\n", "t": 1796929677.5360618, "seq": 43}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7772643b7264313b303b7264323b303b7264333b300d0a", "text": "wrd;rd1;0;rd2;0;rd3;0\r\n", "t": 1796929677.5361125, "seq": 44}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7331313b303b7332313b303b7331323b303b7332323b303b7331333b303b7332333b300d0a", "text": "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0\r\n", "t": 1796929677.53615, "seq": 45}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7363313b303b7363323b300d0a", "text": "sc1;0;sc2;0\r\n", "t": 1796929677.5361881, "seq": 46}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929677.5362263, "seq": 47}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "726e643b310d0a", "text": "rnd;1\r\n", "t": 1796929677.536263, "seq": 48}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7375703b300d0a", "text": "sup;0\r\n", "t": 1796929677.5363162, "seq": 49}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7264793b466967687452656164790d0a", "text": "rdy;FightReady\r\n", "t": 1796929677.5363543, "seq": 50}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929681.8214664, "seq": 51}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "62726b3b30303a33300d0a", "text": "brk;00:30\r\n", "t": 1796929681.8217387, "seq": 52}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796929681.8224645, "seq": 53}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929681.8481007, "seq": 54}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7072653b46696768744c6f616465640d0a", "text": "pre;FightLoaded\r\n", "t": 1796929681.8631637, "seq": 55}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7265663b3b3b6a75313b3b3b6a75323b3b3b74613b3b3b0d0a", "text": "ref;;;ju1;;;ju2;;;ta;;;\r\n", "t": 1796929681.8633788, "seq": 56}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6174313b4d6f636b20312e3b4d6f636b204174686c6574652031323b53564b3b6174323b4d6f636b20312e3b4d6f636b204174686c6574652031383b53564b0d0a", "text": "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK\r\n", "t": 1796929681.8634686, "seq": 57}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6d63683b3130333b5175617274657266696e616c733b4b796f7275676920707570696c732031206d656e202d33366b673b313b233030303066663b234646464646463b236666303030303b234646464646463b586744475739764456726f476e4a56306c54686d5f3130333b507570696c7320313b333b36303b636e74446f776e3b31303b353b0d0a", "text": "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;\r\n", "t": 1796929681.8635182, "seq": 58}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7767313b303b7767323b300d0a", "text": "wg1;0;wg2;0\r\n", "t": 1796929681.8635712, "seq": 59}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7772643b7264313b303b7264323b303b7264333b300d0a", "text": "wrd;rd1;0;rd2;0;rd3;0\r\n", "t": 1796929681.8636951, "seq": 60}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7331313b303b7332313b303b7331323b303b7332323b303b7331333b303b7332333b300d0a", "text": "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0\r\n", "t": 1796929681.8637347, "seq": 61}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7363313b303b7363323b300d0a", "text": "sc1;0;sc2;0\r\n", "t": 1796929681.863773, "seq": 62}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929681.8638084, "seq": 63}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "726e643b310d0a", "text": "rnd;1\r\n", "t": 1796929681.864024, "seq": 64}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7375703b300d0a", "text": "sup;0\r\n", "t": 1796929681.8642743, "seq": 65}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "7264793b466967687452656164790d0a", "text": "rdy;FightReady\r\n", "t": 1796929681.8643303, "seq": 66}
+{"k": "step", "event": "end", "id": "reload_match", "title": "Load a DIFFERENT match, then the first one again", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": ["pre;FightLoaded", "ref;;;ju1;;;ju2;;;ta;;;", "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK", "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;", "wg1;0;wg2;0", "wrd;rd1;0;rd2;0;rd3;0", "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0", "sc1;0;sc2;0", "rnd;1", "sup;0", "rdy;FightReady", "pre;FightLoaded", "ref;;;ju1;;;ju2;;;ta;;;", "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK", "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;", "wg1;0;wg2;0", "wrd;rd1;0;rd2;0;rd3;0", "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0", "sc1;0;sc2;0", "rnd;1", "sup;0", "rdy;FightReady"]}, "duration": 22.652, "t": 1796929687.0621908, "seq": 67}
+{"k": "step", "event": "start", "id": "hw_test", "title": "Sensor / hardware test", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929687.0623891, "seq": 68}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6877743b300d0a", "text": "hwt;0\r\n", "t": 1796929691.8441207, "seq": 69}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6877743b310d0a", "text": "hwt;1\r\n", "t": 1796929691.8475707, "seq": 70}
+{"k": "step", "event": "end", "id": "hw_test", "title": "Sensor / hardware test", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": ["hwt;0", "hwt;1"]}, "duration": 8.305, "t": 1796929695.3670506, "seq": 71}
+{"k": "step", "event": "start", "id": "ready", "title": "Match ready", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929695.3672502, "seq": 72}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6877743b300d0a", "text": "hwt;0\r\n", "t": 1796929698.2451382, "seq": 73}
+{"k": "step", "event": "end", "id": "ready", "title": "Match ready", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": ["hwt;0"]}, "duration": 5.689, "t": 1796929701.0560367, "seq": 74}
+{"k": "step", "event": "start", "id": "r1_start", "title": "Start round 1", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929701.056169, "seq": 75}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30313a30303b73746172740d0a", "text": "clk;01:00;start\r\n", "t": 1796929703.520007, "seq": 76}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35390d0a", "text": "clk;00:59\r\n", "t": 1796929703.5237303, "seq": 77}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35380d0a", "text": "clk;00:58\r\n", "t": 1796929704.5255065, "seq": 78}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35370d0a", "text": "clk;00:57\r\n", "t": 1796929705.5228262, "seq": 79}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35360d0a", "text": "clk;00:56\r\n", "t": 1796929706.5229812, "seq": 80}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35350d0a", "text": "clk;00:55\r\n", "t": 1796929707.5255826, "seq": 81}
+{"k": "step", "event": "end", "id": "r1_start", "title": "Start round 1", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "duration": 7.273, "t": 1796929708.3287098, "seq": 82}
+{"k": "step", "event": "start", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929708.3288333, "seq": 83}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35340d0a", "text": "clk;00:54\r\n", "t": 1796929708.5241876, "seq": 84}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35330d0a", "text": "clk;00:53\r\n", "t": 1796929709.525193, "seq": 85}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35320d0a", "text": "clk;00:52\r\n", "t": 1796929710.5238912, "seq": 86}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35323b73746f700d0a", "text": "clk;00:52;stop\r\n", "t": 1796929711.1654623, "seq": 87}
+{"k": "step", "event": "end", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "duration": 6.165, "t": 1796929714.4940898, "seq": 88}
+{"k": "step", "event": "start", "id": "resume", "title": "Resume clock", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929714.4942036, "seq": 89}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35323b73746172740d0a", "text": "clk;00:52;start\r\n", "t": 1796929716.5478163, "seq": 90}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796929716.5480983, "seq": 91}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35310d0a", "text": "clk;00:51\r\n", "t": 1796929716.9105508, "seq": 92}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a35300d0a", "text": "clk;00:50\r\n", "t": 1796929717.9107087, "seq": 93}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34390d0a", "text": "clk;00:49\r\n", "t": 1796929718.9097817, "seq": 94}
+{"k": "step", "event": "end", "id": "resume", "title": "Resume clock", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "duration": 5.227, "t": 1796929719.7207525, "seq": 95}
+{"k": "step", "event": "start", "id": "blue_punch", "title": "BLUE scores: PUNCH (1 pt)", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929719.7208862, "seq": 96}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34380d0a", "text": "clk;00:48\r\n", "t": 1796929719.9117608, "seq": 97}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34370d0a", "text": "clk;00:47\r\n", "t": 1796929720.9105723, "seq": 98}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34360d0a", "text": "clk;00:46\r\n", "t": 1796929721.9117465, "seq": 99}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34350d0a", "text": "clk;00:45\r\n", "t": 1796929722.9107125, "seq": 100}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34340d0a", "text": "clk;00:44\r\n", "t": 1796929723.9123855, "seq": 101}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34330d0a", "text": "clk;00:43\r\n", "t": 1796929724.911296, "seq": 102}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34320d0a", "text": "clk;00:42\r\n", "t": 1796929725.9130268, "seq": 103}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34310d0a", "text": "clk;00:41\r\n", "t": 1796929726.9122458, "seq": 104}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a34300d0a", "text": "clk;00:40\r\n", "t": 1796929727.9117582, "seq": 105}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33390d0a", "text": "clk;00:39\r\n", "t": 1796929728.91311, "seq": 106}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33380d0a", "text": "clk;00:38\r\n", "t": 1796929729.9141378, "seq": 107}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33370d0a", "text": "clk;00:37\r\n", "t": 1796929730.914104, "seq": 108}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33360d0a", "text": "clk;00:36\r\n", "t": 1796929731.9121692, "seq": 109}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33350d0a", "text": "clk;00:35\r\n", "t": 1796929732.9122381, "seq": 110}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33340d0a", "text": "clk;00:34\r\n", "t": 1796929733.914175, "seq": 111}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33330d0a", "text": "clk;00:33\r\n", "t": 1796929734.9139981, "seq": 112}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "636c6b3b30303a33333b73746f700d0a", "text": "clk;00:33;stop\r\n", "t": 1796929735.658377, "seq": 113}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6877743b300d0a", "text": "hwt;0\r\n", "t": 1796929746.1037445, "seq": 114}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6877743b310d0a", "text": "hwt;1\r\n", "t": 1796929746.1039681, "seq": 115}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "6877743b300d0a", "text": "hwt;0\r\n", "t": 1796929751.085165, "seq": 116}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "55647020506f7274203939393820646973636f6e6e65637465643b0d0a", "text": "Udp Port 9998 disconnected;\r\n", "t": 1796929758.1915183, "seq": 117}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:63809", "hex": "55647020506f7274203939393820646973636f6e6e65637465643b0d0a", "text": "Udp Port 9998 disconnected;\r\n", "t": 1796929758.2490268, "seq": 118}
+{"k": "step", "event": "end", "id": "blue_punch", "title": "BLUE scores: PUNCH (1 pt)", "result": "abandoned", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": ["hwt;0", "hwt;1", "hwt;0", "Udp Port 9998 disconnected;", "Udp Port 9998 disconnected;"]}, "t": 1796929763.7182975, "seq": 119}
+{"k": "step", "event": "start", "id": "resume", "title": "Resume clock", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929763.7184637, "seq": 120}
+{"k": "step", "event": "end", "id": "resume", "title": "Resume clock", "result": "abandoned", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "t": 1796929765.9319308, "seq": 121}
+{"k": "step", "event": "start", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929765.9321196, "seq": 122}
+{"k": "step", "event": "end", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "result": "abandoned", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "t": 1796929766.4617689, "seq": 123}
+{"k": "step", "event": "start", "id": "r1_start", "title": "Start round 1", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929766.461923, "seq": 124}
+{"k": "step", "event": "end", "id": "r1_start", "title": "Start round 1", "result": "abandoned", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "t": 1796929767.3490582, "seq": 125}
+{"k": "step", "event": "start", "id": "ready", "title": "Match ready", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929767.349171, "seq": 126}
+{"k": "step", "event": "end", "id": "ready", "title": "Match ready", "result": "abandoned", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "t": 1796929769.2169838, "seq": 127}
+{"k": "step", "event": "start", "id": "hw_test", "title": "Sensor / hardware test", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796929769.2170942, "seq": 128}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "55647020506f7274203939393820636f6e6e65637465643b0d0a", "text": "Udp Port 9998 connected;\r\n", "t": 1796929814.3920662, "seq": 129}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929863.8241968, "seq": 130}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "62726b3b30303a33300d0a", "text": "brk;00:30\r\n", "t": 1796929863.8244226, "seq": 131}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796929863.8244767, "seq": 132}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929863.8451266, "seq": 133}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7072653b46696768744c6f616465640d0a", "text": "pre;FightLoaded\r\n", "t": 1796929863.8591433, "seq": 134}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7265663b3b3b6a75313b3b3b6a75323b3b3b74613b3b3b0d0a", "text": "ref;;;ju1;;;ju2;;;ta;;;\r\n", "t": 1796929863.8592718, "seq": 135}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6174313b4d6f636b20312e3b4d6f636b204174686c6574652031323b53564b3b6174323b4d6f636b20312e3b4d6f636b204174686c6574652031383b53564b0d0a", "text": "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK\r\n", "t": 1796929863.8593276, "seq": 136}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6d63683b3130333b5175617274657266696e616c733b4b796f7275676920707570696c732031206d656e202d33366b673b313b233030303066663b234646464646463b236666303030303b234646464646463b586744475739764456726f476e4a56306c54686d5f3130333b507570696c7320313b333b36303b636e74446f776e3b31303b353b0d0a", "text": "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;\r\n", "t": 1796929863.859378, "seq": 137}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7767313b303b7767323b300d0a", "text": "wg1;0;wg2;0\r\n", "t": 1796929863.8594496, "seq": 138}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7772643b7264313b303b7264323b303b7264333b300d0a", "text": "wrd;rd1;0;rd2;0;rd3;0\r\n", "t": 1796929863.8594944, "seq": 139}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7331313b303b7332313b303b7331323b303b7332323b303b7331333b303b7332333b300d0a", "text": "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0\r\n", "t": 1796929863.8595335, "seq": 140}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7363313b303b7363323b300d0a", "text": "sc1;0;sc2;0\r\n", "t": 1796929863.8595736, "seq": 141}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796929863.8596358, "seq": 142}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "726e643b310d0a", "text": "rnd;1\r\n", "t": 1796929863.859677, "seq": 143}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7375703b300d0a", "text": "sup;0\r\n", "t": 1796929863.8597171, "seq": 144}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7264793b466967687452656164790d0a", "text": "rdy;FightReady\r\n", "t": 1796929863.859753, "seq": 145}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b300d0a", "text": "hwt;0\r\n", "t": 1796929879.3000343, "seq": 146}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b310d0a", "text": "hwt;1\r\n", "t": 1796929879.3057191, "seq": 147}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b340d0a", "text": "hwt;4\r\n", "t": 1796929887.645111, "seq": 148}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b320d0a", "text": "hwt;2\r\n", "t": 1796929906.8162756, "seq": 149}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b350d0a", "text": "hwt;5\r\n", "t": 1796929913.3322225, "seq": 150}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b330d0a", "text": "hwt;3\r\n", "t": 1796929915.7762954, "seq": 151}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6877743b300d0a", "text": "hwt;0\r\n", "t": 1796930004.1513498, "seq": 152}
+{"k": "step", "event": "end", "id": "hw_test", "title": "Sensor / hardware test", "result": "ok", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": ["Udp Port 9998 connected;", "pre;FightLoaded", "ref;;;ju1;;;ju2;;;ta;;;", "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK", "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;", "wg1;0;wg2;0", "wrd;rd1;0;rd2;0;rd3;0", "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0", "sc1;0;sc2;0", "rnd;1", "sup;0", "rdy;FightReady", "hwt;0", "hwt;1", "hwt;4", "hwt;2", "hwt;5", "hwt;3", "hwt;0"]}, "duration": 254.402, "t": 1796930023.6190658, "seq": 153}
+{"k": "step", "event": "start", "id": "ready", "title": "Match ready", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796930023.6191742, "seq": 154}
+{"k": "step", "event": "end", "id": "ready", "title": "Match ready", "result": "ok", "blue": "", "red": "", "note": "waited 5 seconds", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "duration": 32.245, "t": 1796930055.8646805, "seq": 155}
+{"k": "step", "event": "start", "id": "r1_start", "title": "Start round 1", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796930055.8649185, "seq": 156}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30303b73746172740d0a", "text": "clk;01:00;start\r\n", "t": 1796930061.6856425, "seq": 157}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35390d0a", "text": "clk;00:59\r\n", "t": 1796930061.6902828, "seq": 158}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35380d0a", "text": "clk;00:58\r\n", "t": 1796930062.689829, "seq": 159}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35370d0a", "text": "clk;00:57\r\n", "t": 1796930063.6893346, "seq": 160}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35360d0a", "text": "clk;00:56\r\n", "t": 1796930064.6894565, "seq": 161}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35350d0a", "text": "clk;00:55\r\n", "t": 1796930065.6885862, "seq": 162}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35340d0a", "text": "clk;00:54\r\n", "t": 1796930066.6874459, "seq": 163}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35330d0a", "text": "clk;00:53\r\n", "t": 1796930067.6884599, "seq": 164}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35333b73746f700d0a", "text": "clk;00:53;stop\r\n", "t": 1796930068.0227458, "seq": 165}
+{"k": "step", "event": "end", "id": "r1_start", "title": "Start round 1", "result": "ok", "blue": "", "red": "", "note": "let it run 7s", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": []}, "duration": 28.771, "t": 1796930084.6355717, "seq": 166}
+{"k": "step", "event": "start", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796930084.635801, "seq": 167}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30313a30303b73686f770d0a", "text": "ij0;01:00;show\r\n", "t": 1796930092.7258885, "seq": 168}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796930092.7261162, "seq": 169}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35390d0a", "text": "ij0;00:59\r\n", "t": 1796930092.728436, "seq": 170}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35380d0a", "text": "ij0;00:58\r\n", "t": 1796930093.7302785, "seq": 171}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35370d0a", "text": "ij0;00:57\r\n", "t": 1796930094.7290084, "seq": 172}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35360d0a", "text": "ij0;00:56\r\n", "t": 1796930095.7301002, "seq": 173}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35350d0a", "text": "ij0;00:55\r\n", "t": 1796930096.7295516, "seq": 174}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35340d0a", "text": "ij0;00:54\r\n", "t": 1796930097.729723, "seq": 175}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35330d0a", "text": "ij0;00:53\r\n", "t": 1796930098.7284663, "seq": 176}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35320d0a", "text": "ij0;00:52\r\n", "t": 1796930099.7297723, "seq": 177}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35310d0a", "text": "ij0;00:51\r\n", "t": 1796930100.731128, "seq": 178}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a35300d0a", "text": "ij0;00:50\r\n", "t": 1796930101.7289095, "seq": 179}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34390d0a", "text": "ij0;00:49\r\n", "t": 1796930102.728066, "seq": 180}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34380d0a", "text": "ij0;00:48\r\n", "t": 1796930103.7284656, "seq": 181}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34370d0a", "text": "ij0;00:47\r\n", "t": 1796930104.7282693, "seq": 182}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34360d0a", "text": "ij0;00:46\r\n", "t": 1796930105.7304432, "seq": 183}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34350d0a", "text": "ij0;00:45\r\n", "t": 1796930106.7297351, "seq": 184}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34340d0a", "text": "ij0;00:44\r\n", "t": 1796930107.7278275, "seq": 185}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34343b686964650d0a", "text": "ij0;00:44;hide\r\n", "t": 1796930108.5126498, "seq": 186}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35333b73746172740d0a", "text": "clk;00:53;start\r\n", "t": 1796930127.73624, "seq": 187}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34340d0a", "text": "ij0;00:44\r\n", "t": 1796930127.7384145, "seq": 188}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35320d0a", "text": "clk;00:52\r\n", "t": 1796930128.40616, "seq": 189}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35323b73746f700d0a", "text": "clk;00:52;stop\r\n", "t": 1796930128.6190484, "seq": 190}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35323b73746172740d0a", "text": "clk;00:52;start\r\n", "t": 1796930158.936325, "seq": 191}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34340d0a", "text": "ij0;00:44\r\n", "t": 1796930158.9365551, "seq": 192}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35310d0a", "text": "clk;00:51\r\n", "t": 1796930159.724198, "seq": 193}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35300d0a", "text": "clk;00:50\r\n", "t": 1796930160.724276, "seq": 194}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34390d0a", "text": "clk;00:49\r\n", "t": 1796930161.7228935, "seq": 195}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34380d0a", "text": "clk;00:48\r\n", "t": 1796930162.7227173, "seq": 196}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34370d0a", "text": "clk;00:47\r\n", "t": 1796930163.722892, "seq": 197}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34360d0a", "text": "clk;00:46\r\n", "t": 1796930164.7222688, "seq": 198}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34340d0a", "text": "ij0;00:44\r\n", "t": 1796930179.218063, "seq": 199}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34340d0a", "text": "clk;00:44\r\n", "t": 1796930179.3049266, "seq": 200}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34343b73746f700d0a", "text": "clk;00:44;stop\r\n", "t": 1796930180.0544589, "seq": 201}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a30300d0a", "text": "clk;00:00\r\n", "t": 1796930184.4090838, "seq": 202}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b303a30303b73746f70456e640d0a", "text": "clk;0:00;stopEnd\r\n", "t": 1796930184.4093044, "seq": 203}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7772643b7264313b323b7264323b303b7264333b300d0a", "text": "wrd;rd1;2;rd2;0;rd3;0\r\n", "t": 1796930186.1784284, "seq": 204}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7331313b303b7332313b303b7331323b303b7332323b303b7331333b303b7332333b300d0a", "text": "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0\r\n", "t": 1796930186.178938, "seq": 205}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7273743b313b7374313b303b303b303b303b303b303b7374323b303b303b303b303b303b303b0d0a", "text": "rst;1;st1;0;0;0;0;0;0;st2;0;0;0;0;0;0;\r\n", "t": 1796930186.1803067, "seq": 206}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7273723b0d0a", "text": "rsr;\r\n", "t": 1796930186.1816885, "seq": 207}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7772643b7264313b323b7264323b303b7264333b300d0a", "text": "wrd;rd1;2;rd2;0;rd3;0\r\n", "t": 1796930186.2005594, "seq": 208}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "62726b3b30303a33300d0a", "text": "brk;00:30\r\n", "t": 1796930194.972835, "seq": 209}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30303a34340d0a", "text": "ij0;00:44\r\n", "t": 1796930194.973243, "seq": 210}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "77696e3b5245440d0a", "text": "win;RED\r\n", "t": 1796930195.046888, "seq": 211}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "776d683b4d6f636b204174686c6574652031383b302d31205054460d0a", "text": "wmh;Mock Athlete 18;0-1 PTF\r\n", "t": 1796930195.0471058, "seq": 212}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796930200.6639872, "seq": 213}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "62726b3b30303a33300d0a", "text": "brk;00:30\r\n", "t": 1796930200.6642122, "seq": 214}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796930200.664666, "seq": 215}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796930200.6750212, "seq": 216}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7072653b46696768744c6f616465640d0a", "text": "pre;FightLoaded\r\n", "t": 1796930200.6807592, "seq": 217}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7265663b3b3b6a75313b3b3b6a75323b3b3b74613b3b3b0d0a", "text": "ref;;;ju1;;;ju2;;;ta;;;\r\n", "t": 1796930200.6809716, "seq": 218}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6174313b4d6f636b20312e3b4d6f636b204174686c6574652031323b53564b3b6174323b4d6f636b20312e3b4d6f636b204174686c6574652031383b53564b0d0a", "text": "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK\r\n", "t": 1796930200.6830363, "seq": 219}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "6d63683b3130333b5175617274657266696e616c733b4b796f7275676920707570696c732031206d656e202d33366b673b313b233030303066663b234646464646463b236666303030303b234646464646463b586744475739764456726f476e4a56306c54686d5f3130333b507570696c7320313b333b36303b636e74446f776e3b31303b353b0d0a", "text": "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;\r\n", "t": 1796930200.6834762, "seq": 220}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7767313b303b7767323b300d0a", "text": "wg1;0;wg2;0\r\n", "t": 1796930200.6835737, "seq": 221}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7772643b7264313b303b7264323b303b7264333b300d0a", "text": "wrd;rd1;0;rd2;0;rd3;0\r\n", "t": 1796930200.683688, "seq": 222}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7331313b303b7332313b303b7331323b303b7332323b303b7331333b303b7332333b300d0a", "text": "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0\r\n", "t": 1796930200.6839204, "seq": 223}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7363313b303b7363323b300d0a", "text": "sc1;0;sc2;0\r\n", "t": 1796930200.6848745, "seq": 224}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30300d0a", "text": "clk;01:00\r\n", "t": 1796930200.6859977, "seq": 225}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "726e643b310d0a", "text": "rnd;1\r\n", "t": 1796930200.686216, "seq": 226}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7375703b300d0a", "text": "sup;0\r\n", "t": 1796930200.6862738, "seq": 227}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "7264793b466967687452656164790d0a", "text": "rdy;FightReady\r\n", "t": 1796930200.6863148, "seq": 228}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30313a30303b73746172740d0a", "text": "clk;01:00;start\r\n", "t": 1796930205.3883643, "seq": 229}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35390d0a", "text": "clk;00:59\r\n", "t": 1796930205.3954377, "seq": 230}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35380d0a", "text": "clk;00:58\r\n", "t": 1796930206.3905783, "seq": 231}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35370d0a", "text": "clk;00:57\r\n", "t": 1796930207.3921185, "seq": 232}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35360d0a", "text": "clk;00:56\r\n", "t": 1796930208.3902004, "seq": 233}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35350d0a", "text": "clk;00:55\r\n", "t": 1796930209.3915172, "seq": 234}
+{"k": "step", "event": "end", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "result": "redo", "blue": "", "red": "", "note": "", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1, "d_blue": 0, "d_red": 0, "pkts": ["wrd;rd1;2;rd2;0;rd3;0", "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0", "rst;1;st1;0;0;0;0;0;0;st2;0;0;0;0;0;0;", "rsr;", "wrd;rd1;2;rd2;0;rd3;0", "win;RED", "wmh;Mock Athlete 18;0-1 PTF", "pre;FightLoaded", "ref;;;ju1;;;ju2;;;ta;;;", "at1;Mock 1.;Mock Athlete 12;SVK;at2;Mock 1.;Mock Athlete 18;SVK", "mch;103;Quarterfinals;Kyorugi pupils 1 men -36kg;1;#0000ff;#FFFFFF;#ff0000;#FFFFFF;XgDGW9vDVroGnJV0lThm_103;Pupils 1;3;60;cntDown;10;5;", "wg1;0;wg2;0", "wrd;rd1;0;rd2;0;rd3;0", "s11;0;s21;0;s12;0;s22;0;s13;0;s23;0", "sc1;0;sc2;0", "rnd;1", "sup;0", "rdy;FightReady"]}, "duration": 124.996, "t": 1796930209.6315866, "seq": 235}
+{"k": "step", "event": "start", "id": "pause", "title": "Pause clock (Kye-shi / time-out)", "det": {"blue": 0, "red": 0, "gj_blue": 0, "gj_red": 0, "round": 1}, "t": 1796930209.6317985, "seq": 236}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35340d0a", "text": "clk;00:54\r\n", "t": 1796930210.3910902, "seq": 237}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35330d0a", "text": "clk;00:53\r\n", "t": 1796930211.3917062, "seq": 238}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35320d0a", "text": "clk;00:52\r\n", "t": 1796930212.3911808, "seq": 239}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35310d0a", "text": "clk;00:51\r\n", "t": 1796930213.3904479, "seq": 240}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35300d0a", "text": "clk;00:50\r\n", "t": 1796930214.3886847, "seq": 241}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35303b73746f700d0a", "text": "clk;00:50;stop\r\n", "t": 1796930214.6802475, "seq": 242}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a35303b73746172740d0a", "text": "clk;00:50;start\r\n", "t": 1796930218.3727458, "seq": 243}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "696a303b30313a30300d0a", "text": "ij0;01:00\r\n", "t": 1796930218.3738976, "seq": 244}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34390d0a", "text": "clk;00:49\r\n", "t": 1796930219.0842009, "seq": 245}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34380d0a", "text": "clk;00:48\r\n", "t": 1796930220.0835807, "seq": 246}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34370d0a", "text": "clk;00:47\r\n", "t": 1796930221.086575, "seq": 247}
+{"k": "pkt", "port": 9998, "src": "169.254.72.154:55224", "hex": "636c6b3b30303a34373b73746f700d0a", "text": "clk;00:47;stop\r\n", "t": 1796930222.0324955, "seq": 248}
+{"k": "note", "text": "recording stopped", "t": 1796930240.4782019, "seq": 249}

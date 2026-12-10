@@ -368,7 +368,7 @@ class TkStrikeServerGen3Plugin(BasePlugin):
             return
 
         self.logger.info(
-            "TkStrikeServer started — bound court_id=%r",
+            f"TkStrikeServer started — court {self._court_id}, tournament {self._tournament_id}",
             tournament_id=self._tournament_id, sport_id=self._sport_id,
             discipline_id=self._discipline_id, court_id=self._court_id,
             lookahead_count=self._settings.lookahead_count,

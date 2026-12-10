@@ -3,7 +3,7 @@ from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 import firebase_admin
 # Import the Realtime Database module ('db') alongside firestore
-from firebase_admin import credentials, firestore, db
+from firebase_admin import credentials as credentials_mod, firestore, db
 from google.cloud.firestore_v1.base_query import FieldFilter
 from core.domain.ports.database_port import DatabasePort
 from core.domain.entities import Tournament
@@ -21,41 +21,108 @@ VENUE_TZ = ZoneInfo("Europe/Bratislava")
 
 INVENTORY_COLLECTION = "inventory"
 CASE_TYPE = "truevar_case"
+LITE_TYPE = "truevar_lite"     # licence of the TrueVAR Lite Windows app
 LEGACY_CASES_COLLECTION = "cases"
 
 
+DEFAULT_PROJECT_ID = "easytkd"
+DEFAULT_DATABASE_URL = "https://easytkd-default-rtdb.europe-west1.firebasedatabase.app/"
+
+
 class FirebaseAdapter(DatabasePort):
-    def __init__(self, 
-                 service_account_path: str = "config/google_creds.json", 
-                 database_url: str = "https://easytkd-default-rtdb.europe-west1.firebasedatabase.app/"): # <-- Add your RTDB URL here
-        
+    """Firestore + Realtime Database, signed in one of two ways:
+
+    service account (default)   admin access through firebase_admin; the
+                                TrueVAR case uses config/google_creds.json.
+    user credentials            `credentials` is a google.auth Credentials
+                                whose token is a Firebase ID token (a
+                                signed-in user, e.g. a TrueVAR Lite
+                                operator). Security rules apply; RTDB is
+                                reached over REST (firebase_rtdb_rest).
+    """
+
+    def __init__(self,
+                 service_account_path: str = "config/google_creds.json",
+                 database_url: str = DEFAULT_DATABASE_URL,
+                 credentials=None,
+                 project_id: str = DEFAULT_PROJECT_ID,
+                 license_types: tuple = (CASE_TYPE,),
+                 legacy_cases: bool = True):
+        """license_types: the inventory types whose document ID is a valid
+        licence for this app — a TrueVAR case accepts only "truevar_case",
+        TrueVAR Lite only "truevar_lite". legacy_cases: also accept a key
+        from the old `cases` collection (TrueVAR case only)."""
+        self.database_url = database_url
+        self._user_credentials = credentials
+        self.license_types = tuple(license_types)
+        self.legacy_cases = legacy_cases
+
+        if credentials is not None:
+            from google.cloud import firestore as gc_firestore
+            self.firestore_db = gc_firestore.Client(project=project_id, credentials=credentials)
+            return
+
         # Prevent re-initializing if hot-reloading
         if not firebase_admin._apps:
-            cred = credentials.Certificate(service_account_path)
+            cred = credentials_mod.Certificate(service_account_path)
             # CRITICAL: Realtime Database requires the databaseURL options dictionary
             firebase_admin.initialize_app(cred, {
                 'databaseURL': database_url
             })
-            
+
         # Initialize both clients so you don't break your legacy tournament/license fetching
         self.firestore_db = firestore.client()
+
+    def rtdb_reference(self, path: str):
+        """A Realtime Database reference (get/set/update/delete/child) that
+        works in both modes. Use this instead of firebase_admin.db directly."""
+        if self._user_credentials is None:
+            return db.reference(path)
+        from core.adapters.firebase_rtdb_rest import RestReference
+        return RestReference(self.database_url, path, self._id_token, self._rest_session())
+
+    def _rest_session(self):
+        """One HTTP session (keep-alive connection pool) for every REST call.
+        A new session per reference meant a new TCP + TLS handshake on each
+        read/write — several hundred ms per call, and the panels make
+        several per click."""
+        session = getattr(self, "_rest_http", None)
+        if session is None:
+            import requests
+            from requests.adapters import HTTPAdapter
+            session = requests.Session()
+            adapter = HTTPAdapter(pool_connections=4, pool_maxsize=16)
+            session.mount("https://", adapter)
+            session.mount("http://", adapter)
+            self._rest_http = session
+        return session
+
+    def _id_token(self) -> str:
+        """The signed-in user's current Firebase ID token (refreshed when
+        it is about to expire)."""
+        import google.auth.transport.requests
+        creds = self._user_credentials
+        if not creds.valid:
+            creds.refresh(google.auth.transport.requests.Request())
+        return creds.token
 
     def _find_case(self, license_key: str):
         """(DocumentReference, DocumentSnapshot) of this case's licence doc,
         or (None, None). Blocking — call from inside asyncio.to_thread.
 
-        inventory/{key} wins when it exists: it must be a TrueVAR case
-        (any other inventory type with that id is NOT a licence, and there's
-        no fallback then). Only when there's no inventory doc at all is the
-        legacy cases/{key} doc used."""
+        inventory/{key} wins when it exists: its type must be one of
+        self.license_types (any other inventory type with that id is NOT a
+        licence for this app, and there's no fallback then). Only when there's
+        no inventory doc at all is the legacy cases/{key} doc used (if
+        self.legacy_cases)."""
         ref = self.firestore_db.collection(INVENTORY_COLLECTION).document(license_key)
         snap = ref.get()
         if snap.exists:
-            if (snap.to_dict() or {}).get('type') == CASE_TYPE:
+            if (snap.to_dict() or {}).get('type') in self.license_types:
                 return ref, snap
             return None, None
 
-        if LEGACY_CASES_COLLECTION:
+        if LEGACY_CASES_COLLECTION and self.legacy_cases:
             ref = self.firestore_db.collection(LEGACY_CASES_COLLECTION).document(license_key)
             snap = ref.get()
             if snap.exists:
@@ -97,7 +164,7 @@ class FirebaseAdapter(DatabasePort):
         """
         def _push():
             # Create a reference pointing to your nested JSON path in the RTDB tree
-            ref = db.reference(f'tournaments/{tournament_id}/courts/{court_id}/match_data')
+            ref = self.rtdb_reference(f'tournaments/{tournament_id}/courts/{court_id}/match_data')
             # .set() replaces the data at this path completely, matching your firestore logic
             ref.set(data)
             
@@ -475,7 +542,7 @@ class FirebaseAdapter(DatabasePort):
         worth knowing before reusing this for anything nested.
         """
         def _update():
-            ref = db.reference(f'tournaments/{tournament_id}/courts/{court_id}/match_data')
+            ref = self.rtdb_reference(f'tournaments/{tournament_id}/courts/{court_id}/match_data')
             ref.update(data)
         await asyncio.to_thread(_update)
 
@@ -490,7 +557,7 @@ class FirebaseAdapter(DatabasePort):
         latency.
         """
         def _fetch():
-            ref = db.reference(f'tournaments/{tournament_id}/courts/{court_id}/match_data')
+            ref = self.rtdb_reference(f'tournaments/{tournament_id}/courts/{court_id}/match_data')
             return ref.get()
         return await asyncio.to_thread(_fetch)
 
@@ -515,7 +582,7 @@ class FirebaseAdapter(DatabasePort):
         Shape: { judgeId: { number: int, connectedAt: <server timestamp> } }
         """
         def _fetch():
-            ref = db.reference(f'tournaments/{tournament_id}/courts/{court_id}/judges')
+            ref = self.rtdb_reference(f'tournaments/{tournament_id}/courts/{court_id}/judges')
             return ref.get()
         return await asyncio.to_thread(_fetch)
 
@@ -541,12 +608,12 @@ class FirebaseAdapter(DatabasePort):
             # value dict, `{'.sv': 'timestamp'}`, passed as the field's
             # value directly. Using db.ServerValue.TIMESTAMP (which
             # doesn't exist) raised AttributeError at runtime here.
-            ref = db.reference(f'tournaments/{tournament_id}/courts/{court_id}/judges/{number}')
+            ref = self.rtdb_reference(f'tournaments/{tournament_id}/courts/{court_id}/judges/{number}')
             ref.set({'createdAt': {'.sv': 'timestamp'}})
         await asyncio.to_thread(_set)
 
     async def delete_judge_slot(self, tournament_id: str, court_id: str, number: int) -> None:
         def _delete():
-            ref = db.reference(f'tournaments/{tournament_id}/courts/{court_id}/judges/{number}')
+            ref = self.rtdb_reference(f'tournaments/{tournament_id}/courts/{court_id}/judges/{number}')
             ref.delete()
         await asyncio.to_thread(_delete)
