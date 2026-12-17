@@ -591,6 +591,11 @@ LOG_BENIGN = re.compile(r"aja|decklink|portal|av1|Failed to load 'en-US' text|Fa
 SHUTDOWN_NOISE = re.compile(r"\[obs-gstreamer\].*(Failed to read from shmsrc|Internal data stream error)")
 SHUTDOWN_WINDOW_S = 20
 
+# obs-gstreamer rebuilds its own pipeline ~3 s after losing the shm feed and logs
+# this when it does: a drop followed by it was a reconnect, not a lost camera.
+FEED_DROP = re.compile(r"\[obs-gstreamer\] (.+?): (?:Failed to read from shmsrc|Internal data stream error)")
+FEED_RESTART = re.compile(r"\[obs-gstreamer\] (.+?): Pipeline construction is invalid")
+
 
 def _ts(line: str):
     m = re.match(r"^(\d\d):(\d\d):(\d\d)\.\d+: ", line)
@@ -604,8 +609,14 @@ def scan_obs_log(text: str, session_ended: bool = False) -> list[dict]:
     other: dict[str, int] = {}
     lines = text.splitlines()
     end_ts = next((t for t in map(_ts, reversed(lines)) if t is not None), None)
+    recovered: dict[str, bool] = {}           # obs-gstreamer source -> came back after its last drop
     for line in lines:
         msg = line.split(": ", 1)[1] if _ts(line) is not None else line
+        if (m := FEED_RESTART.search(msg)):
+            recovered[m.group(1)] = True
+            continue
+        if (m := FEED_DROP.search(msg)):
+            recovered[m.group(1)] = False
         if session_ended and end_ts is not None and SHUTDOWN_NOISE.search(msg):
             t = _ts(line)
             if t is not None and (end_ts - t) % 86400 <= SHUTDOWN_WINDOW_S:
@@ -630,6 +641,13 @@ def scan_obs_log(text: str, session_ended: bool = False) -> list[dict]:
         if not matched and re.search(r"\b(error|failed|fatal)\b", msg, re.I) and not LOG_BENIGN.search(msg):
             other[msg.strip()[:200]] = other.get(msg.strip()[:200], 0) + 1
     res = list(found.values())
+    for e in res:                              # feed drops the source reconnected from: info only
+        m = FEED_DROP.search(e["last"])
+        if m and recovered.get(m.group(1)):
+            e["severity"], e["fix"] = "info", ""
+            e["title"] = (f"'{m.group(1)}' lost the camera feed when the core pipeline restarted and "
+                          f"reconnected by itself")
+    res = list({e["title"]: e for e in res}.values())   # shmsrc + stream-error lines = one event
     if other:
         res.append({"title": f"{sum(other.values())} other error line(s) in the OBS log", "severity": "info",
                     "fix": "", "count": sum(other.values()),

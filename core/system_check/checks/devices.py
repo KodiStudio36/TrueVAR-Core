@@ -193,7 +193,13 @@ async def usb(ctx):
     counts = {}
     last = {}
     for line in out.splitlines():
+        # a descriptor-read retry while hubs power up at boot is normal (the device
+        # enumerates on the next try); only later ones point at a cable / hub
+        up = re.match(r"\[\s*(\d+)\.\d+\]", line)
+        boot = up is not None and int(up.group(1)) < 60
         for rx, label in USB_PATTERNS:
+            if boot and "enumerate" in label:
+                continue
             if re.search(rx, line):
                 counts[label] = counts.get(label, 0) + 1
                 last[label] = line.strip()[-200:]

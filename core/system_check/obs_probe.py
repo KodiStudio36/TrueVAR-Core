@@ -12,6 +12,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import uuid
 from typing import Callable, Optional
 
@@ -20,6 +21,7 @@ from websockets.exceptions import ConnectionClosed
 
 EVENT_INPUT_VOLUME_METERS = 1 << 16
 AUTH_FAILED_CLOSE_CODE = 4009
+_METER_MAX = 8.0          # +18 dBFS: above this a meter value is a glitch, not audio
 
 
 class OBSProbeError(Exception):
@@ -144,7 +146,9 @@ class OBSProbe:
                 if len(a["channels"]) < len(levels):
                     a["channels"] += [0.0] * (len(levels) - len(a["channels"]))
                 for ch, lv in enumerate(levels):
-                    if len(lv) >= 3:
+                    # OBS sometimes sends garbage right after an audio device restarts
+                    # (e.g. 3e32 = "+650 dB"): not a level, so it must not read as clipping.
+                    if len(lv) >= 3 and all(math.isfinite(x) and 0.0 <= x <= _METER_MAX for x in lv[:3]):
                         a["peak"] = max(a["peak"], lv[1])
                         a["input_peak"] = max(a["input_peak"], lv[2])
                         a["channels"][ch] = max(a["channels"][ch], lv[2])

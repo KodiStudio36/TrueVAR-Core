@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections import deque
 from pathlib import Path
 from typing import Optional
 
@@ -64,13 +65,20 @@ class ThermalGovernor:
 
     Steps down when package temp >= hot, back up when <= cool, at most one
     step per `settle` seconds so it doesn't oscillate.
+
+    Decides on the MEAN of the last `window` seconds: a laptop package sensor
+    jumps 60 <-> 92 C from one second to the next (turbo bursts), and acting on
+    single readings flapped the rate ~5x a minute, blinding the tracker while
+    barely changing the heat (the detector is ~2 niced E-cores).
     """
 
     STEPS = (1.0, 0.5, 0.25)
 
-    def __init__(self, hot_c: float, cool_c: float, period: float = 2.0, settle: float = 10.0):
+    def __init__(self, hot_c: float, cool_c: float, period: float = 1.0, settle: float = 10.0,
+                 window: float = 20.0):
         self.hot, self.cool = hot_c, cool_c
         self.period, self.settle = period, settle
+        self._readings: deque = deque(maxlen=max(1, int(round(window / period))))
         self.path = find_package_temp()
         self.level = 0
         self.temp_c: Optional[float] = None
@@ -88,9 +96,12 @@ class ThermalGovernor:
             return False
         self._next_read = now + self.period
         try:
-            self.temp_c = int(self.path.read_text()) / 1000.0
+            self._readings.append(int(self.path.read_text()) / 1000.0)
         except (OSError, ValueError):
             return False
+        self.temp_c = sum(self._readings) / len(self._readings)
+        if len(self._readings) < self._readings.maxlen and self.temp_c < 98.0:
+            return False                                       # still filling the window
         if now - self._last_change < self.settle:
             return False
         if self.temp_c >= self.hot and self.level < len(self.STEPS) - 1:

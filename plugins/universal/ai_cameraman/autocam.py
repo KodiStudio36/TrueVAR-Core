@@ -389,6 +389,8 @@ class PoomsaeSelector:
     forget_after: int = 90
     foot_tol: float = 0.0            # feet may be this far outside the mat edge, x the person's
                                      # own height (perspective-correct: same distance near & far)
+    enter_inset: float = 0.06        # to START being framed, feet must be this far INSIDE the
+                                     # edge, x the person's height (keeps edge-standers out)
     on_count: dict = field(default_factory=dict)
     last_seen: dict = field(default_factory=dict)
     last_box: dict = field(default_factory=dict)
@@ -401,13 +403,20 @@ class PoomsaeSelector:
         on_mat = {}
         for box, tid in zip(boxes, ids):
             x0, y0, x1, y1 = box
-            if not mat.contains(((x0 + x1) / 2, y1), self.foot_tol * (y1 - y0)):
+            foot, h = ((x0 + x1) / 2, y1), y1 - y0
+            if not mat.contains(foot, self.foot_tol * h):
                 self.on_count.pop(tid, None)
                 continue
             on_mat[tid] = box
-            self.on_count[tid] = self.on_count.get(tid, 0) + 1
             self.last_seen[tid] = frame_idx
             self.last_box[tid] = box
+            # Entering needs the feet clearly INSIDE the edge: a referee/coach standing
+            # just off the mat has a box bottom that overshoots the shoes by a few px,
+            # and at the far edge a few px is the whole strip behind the mat.
+            if tid in self.chosen or mat.contains(foot, -self.enter_inset * h):
+                self.on_count[tid] = self.on_count.get(tid, 0) + 1
+            else:
+                self.on_count.pop(tid, None)
 
         for tid in [t for t, f in self.last_seen.items() if frame_idx - f > self.forget_after]:
             for d in (self.on_count, self.last_seen, self.last_box):
@@ -462,6 +471,13 @@ class VirtualCamera:
     zoom_dead_zone: float = 0.10
     median_len: int = 9
     lost_timeout: float = 1.5
+    # Catch-up: the calm spring (pan_time) lags a running fighter by ~speed x pan_time,
+    # which puts a 4 m/s run a body-width outside the shot. When a fighter gets within
+    # edge_margin (fraction of the shot width) of the edge, pan fast (catch_up_time)
+    # to the fresh position, aimed lead_s ahead along their direction of travel.
+    edge_margin: float = 0.08
+    catch_up_time: float = 0.3
+    lead_s: float = 0.3
 
     def __post_init__(self):
         self.aspect = self.out_w / self.out_h
@@ -471,6 +487,9 @@ class VirtualCamera:
         self.tx, self.ty, self.tw = self.cx, self.cy, self.w
         self.lost_for = 0.0
         self.too_big = False
+        self.chasing = False
+        self._gvx = 0.0                     # group centre velocity, px/s
+        self._gcx = None
         self.hist = deque(maxlen=self.median_len)
 
     def full_w(self):
@@ -495,8 +514,28 @@ class VirtualCamera:
             self.hist.append(now)
             tx, ty, tw = np.median(np.array(self.hist), axis=0)
             self.too_big = now[2] > self.w * 1.02
+            b = np.array(boxes, dtype=float)
+            gx0, gx1 = b[:, 0].min(), b[:, 2].max()
+            if self._gcx is not None and dt > 0:
+                # Travel = what BOTH edges of the group did. A kick moves one edge
+                # (the box widens) and is not travel; a run moves both the same way.
+                vl, vr = (gx0 - self._gcx[0]) / dt, (gx1 - self._gcx[1]) / dt
+                v = math.copysign(min(abs(vl), abs(vr)), vl) if vl * vr > 0 else 0.0
+                self._gvx = 0.5 * self._gvx + 0.5 * v
+            self._gcx = (gx0, gx1)
+            ahead = float(np.clip(self._gvx * self.lead_s, -0.25 * self.w, 0.25 * self.w))
+            m = self.edge_margin * self.w
+            left, right = self.cx - self.w / 2, self.cx + self.w / 2
+            fast = 0.25 * self.w                             # px/s toward an edge that counts as a run
+            self.chasing = ((gx0 < left + m and self._gvx < -fast) or
+                            (gx1 > right - m and self._gvx > fast) or
+                            gx0 < left or gx1 > right)        # already cut off: always catch up
             if self.too_big:
                 self.tx, self.ty, self.tw = now[0], now[1], now[2]
+            elif self.chasing:                       # about to leave the shot: no median, no dead zone
+                self.tx, self.ty = now[0] + ahead, now[1]
+                if abs(tw - self.tw) > self.zoom_dead_zone * self.w:
+                    self.tw = tw
             else:
                 if abs(tx - self.tx) > self.dead_zone_x * self.w:
                     self.tx = tx
@@ -505,10 +544,11 @@ class VirtualCamera:
                 if abs(tw - self.tw) > self.zoom_dead_zone * self.w:
                     self.tw = tw
         else:
-            self.too_big = False
+            self.too_big = self.chasing = False
             self.lost_for += dt
             if self.lost_for > self.lost_timeout:
                 self.hist.clear()
+                self._gcx, self._gvx = None, 0.0
                 if wide_box:
                     self.tx, self.ty, self.tw = self._fit([wide_box], 1.1, 1.3, 0.1)
                 else:
@@ -520,7 +560,7 @@ class VirtualCamera:
             zt = pt = self.zoom_out_time
         else:
             zt = self.zoom_time * (0.5 if self.tw > self.w else 1.0)
-            pt = self.pan_time
+            pt = self.catch_up_time if self.chasing else self.pan_time
         self.cx, self.vx = smooth_damp(self.cx, self.tx, self.vx, pt, dt)
         self.cy, self.vy = smooth_damp(self.cy, self.ty, self.vy, pt, dt)
         self.w, self.vw = smooth_damp(self.w, self.tw, self.vw, zt, dt)
@@ -661,6 +701,7 @@ def make_selector(cfg, det_fps: float):
             hold_frames=max(2, int(round(cfg.hold_s * det_fps))),
             forget_after=max(3, int(round(max(3.0, cfg.hold_s * 3) * det_fps))),
             foot_tol=cfg.foot_tolerance,
+            enter_inset=cfg.enter_inset,
         )
     if cfg.include_referee:
         n, kit_min = 3, 0.0

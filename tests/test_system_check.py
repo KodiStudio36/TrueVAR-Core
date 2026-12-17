@@ -233,3 +233,59 @@ if __name__ == "__main__":
                 failed += 1
                 print(f"FAIL  {name}: {exc!r}")
     sys.exit(1 if failed else 0)
+
+
+async def _rtsp_per_connection_nonce_flow():
+    """Camera like the 'BC Streaming Media' units: a fresh nonce per TCP connection,
+    connection kept open, login only valid on the connection that got the nonce.
+    The old check answered on a new connection and reported a WRONG PASSWORD."""
+    user, pw, realm = "admin", "TaekwondoVAR", "BC Streaming Media"
+    counter = iter(range(10**6))
+
+    async def handle(reader, writer):
+        nonce = f"n{next(counter)}"
+        try:
+            while True:
+                req = (await reader.readuntil(b"\r\n\r\n")).decode()
+                cseq = re.search(r"CSeq: (\d+)", req).group(1)
+                auth = re.search(r"Authorization: Digest (.+)", req)
+                ok = False
+                if auth:
+                    p = dict(re.findall(r'(\w+)="?([^",]*)"?', auth.group(1)))
+                    ha1 = hashlib.md5(f"{user}:{realm}:{pw}".encode()).hexdigest()
+                    ha2 = hashlib.md5(f"DESCRIBE:{p['uri']}".encode()).hexdigest()
+                    ok = p["response"] == hashlib.md5(f"{ha1}:{nonce}:{ha2}".encode()).hexdigest()
+                if ok:
+                    writer.write(f"RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\nContent-Length: {len(SDP)}\r\n\r\n{SDP}".encode())
+                else:
+                    writer.write(f"RTSP/1.0 401 Unauthorized\r\nCSeq: {cseq}\r\n"
+                                 f'WWW-Authenticate: Digest realm="{realm}", nonce="{nonce}"\r\n\r\n'.encode())
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server:
+        r = await rtsp_describe(f"rtsp://{user}:{pw}@127.0.0.1:{port}")
+        assert r["code"] == 200 and r["auth"] == "digest", r
+        r = await rtsp_describe(f"rtsp://{user}:nope@127.0.0.1:{port}")
+        assert r["code"] == 401
+
+
+def test_rtsp_digest_nonce_per_connection():
+    asyncio.run(_rtsp_per_connection_nonce_flow())
+
+
+def test_scan_obs_log_feed_reconnected():
+    """obs-gstreamer rebuilds its pipeline ~3 s after a drop: that is a reconnect (info),
+    only a drop with no restart after it is a lost camera (fail)."""
+    back = ("12:03:23.903: [obs-gstreamer] Main Camera: Failed to read from shmsrc\n"
+            "12:03:23.903: [obs-gstreamer] Main Camera: Internal data stream error.\n"
+            "12:03:26.579: [obs-gstreamer] Main Camera: Pipeline construction is invalid, please add queues.\n")
+    r = scan_obs_log(back)
+    assert len(r) == 1 and r[0]["severity"] == "info" and "reconnected by itself" in r[0]["title"], r
+    gone = back + "12:10:00.000: [obs-gstreamer] Main Camera: Failed to read from shmsrc\n"
+    assert any(f["severity"] == "fail" and "lost the camera feed" in f["title"] for f in scan_obs_log(gone))

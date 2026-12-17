@@ -230,7 +230,12 @@ async def frames(ctx):
             out.append(warn(f"{label}: only {fps[slow]:.0f} fps at '{slow}' (expected {EXPECTED_FPS})", line,
                             "Camera frame rate setting, network congestion, or the PC is overloaded (see System)."))
         else:
-            out.append(ok(f"{label}: {fps.get('shm_out', fps.get('processed', 0)):.0f} fps", line))
+            # the last stage measured: a camera framed by the AI cameraman leaves the core
+            # after 'decoded' (the cameraman publishes its output), so it has no shm_out here
+            last = next(reversed(fps), None)
+            if last and "shm_out" not in fps:
+                line += "  →  output by the AI cameraman (outside the core pipeline)"
+            out.append(ok(f"{label}: {fps[last]:.0f} fps" if last else f"{label}: running", line))
     return out or skip("No sources configured")
 
 

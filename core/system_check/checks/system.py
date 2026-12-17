@@ -72,20 +72,36 @@ async def memory(ctx):
 async def cpu(ctx):
     import asyncio
     import psutil
-    load = await asyncio.to_thread(psutil.cpu_percent, 1.0)
+    def read_temps() -> dict:
+        temps = {}
+        try:
+            for name, entries in (psutil.sensors_temperatures() or {}).items():
+                for e in entries:
+                    if e.current and e.current < 150:
+                        temps[f"{name}/{e.label or 'temp'}"] = e.current
+        except Exception:
+            pass
+        return temps
+
+    async def sample_temps(n=15, every=0.2) -> list[dict]:
+        # laptop sensors jump 60 <-> 92 C from one second to the next (turbo bursts):
+        # one reading (or one core) says nothing: judge the package sensor's 3 s average
+        out = []
+        for _ in range(n):
+            out.append(await asyncio.to_thread(read_temps))
+            await asyncio.sleep(every)
+        return out
+
+    load, samples = await asyncio.gather(asyncio.to_thread(psutil.cpu_percent, 1.0), sample_temps())
     per_core = os.getloadavg()[0] / max(os.cpu_count() or 1, 1)
     out = []
-    temps = {}
-    try:
-        for name, entries in (psutil.sensors_temperatures() or {}).items():
-            for e in entries:
-                if e.current and e.current < 150:
-                    temps[f"{name}/{e.label or 'temp'}"] = e.current
-    except Exception:
-        pass
-    hottest = max(temps.items(), key=lambda kv: kv[1]) if temps else None
+    keys = set().union(*samples) if samples else set()
+    temps = {k: sum(s[k] for s in samples if k in s) / sum(1 for s in samples if k in s) for k in keys}
+    pkg = next((k for k in temps if k.startswith(("coretemp/Package", "k10temp/Tctl", "k10temp/Tdie",
+                                                   "zenpower/Tdie"))), None)
+    hottest = (pkg, temps[pkg]) if pkg else (max(temps.items(), key=lambda kv: kv[1]) if temps else None)
     detail = f"CPU {load:.0f} % now, 1-min load {per_core:.2f} per core" + \
-             (f", hottest sensor {hottest[0]} {hottest[1]:.0f} °C" if hottest else "")
+             (f", {hottest[0]} {hottest[1]:.0f} °C (3 s average)" if hottest else "")
     if hottest and hottest[1] >= 95:
         out.append(fail(f"CPU OVERHEATING ({hottest[1]:.0f} °C) — it throttles: dropped frames",
                         detail, "Clean the fans / give the case air; don't put it in a closed box."))

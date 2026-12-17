@@ -86,38 +86,57 @@ def _auth_params(header: str) -> dict:
     return {k.lower(): v for k, v in re.findall(r'(\w+)="?([^",]*)"?', header)}
 
 
+async def _rtsp_exchange(reader, writer, lines: list[str], timeout) -> tuple[int, str, dict, str]:
+    """One request/response on an open connection."""
+    writer.write(("\r\n".join(lines) + "\r\n\r\n").encode())
+    await writer.drain()
+    status_line = (await asyncio.wait_for(reader.readline(), timeout)).decode(errors="replace").strip()
+    if not status_line:
+        raise ConnectionResetError("camera closed the connection")
+    headers: dict[str, list[str]] = {}
+    while True:
+        line = (await asyncio.wait_for(reader.readline(), timeout)).decode(errors="replace").strip()
+        if not line:
+            break
+        k, _, v = line.partition(":")
+        headers.setdefault(k.strip().lower(), []).append(v.strip())
+    body = ""
+    n = int((headers.get("content-length") or ["0"])[0] or 0)
+    if n:
+        body = (await asyncio.wait_for(reader.readexactly(n), timeout)).decode(errors="replace")
+    parts = status_line.split(" ", 2)
+    code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+    return code, status_line, headers, body
+
+
 async def _rtsp_request(host, port, lines: list[str], timeout) -> tuple[int, str, dict, str]:
+    """One request on a fresh connection."""
     reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
     try:
-        writer.write(("\r\n".join(lines) + "\r\n\r\n").encode())
-        await writer.drain()
-        status_line = (await asyncio.wait_for(reader.readline(), timeout)).decode(errors="replace").strip()
-        headers: dict[str, list[str]] = {}
-        while True:
-            line = (await asyncio.wait_for(reader.readline(), timeout)).decode(errors="replace").strip()
-            if not line:
-                break
-            k, _, v = line.partition(":")
-            headers.setdefault(k.strip().lower(), []).append(v.strip())
-        body = ""
-        n = int((headers.get("content-length") or ["0"])[0] or 0)
-        if n:
-            body = (await asyncio.wait_for(reader.readexactly(n), timeout)).decode(errors="replace")
-        parts = status_line.split(" ", 2)
-        code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-        return code, status_line, headers, body
+        return await _rtsp_exchange(reader, writer, lines, timeout)
     finally:
         writer.close()
 
 
 async def rtsp_describe(url: str, timeout: float = 3.0) -> dict:
-    """DESCRIBE with (digest or basic) login, like GStreamer's rtspsrc does.
+    """DESCRIBE with (digest or basic) login, like GStreamer's rtspsrc does:
+    the login is sent on the SAME connection as the challenge. Many cameras
+    (e.g. "BC Streaming Media" servers) tie the digest nonce to the connection,
+    so answering it on a new one gets 401 although the password is right.
     Returns {"code", "status", "server", "sdp", "auth"}."""
     u = urlparse(url)
     host, port = u.hostname, u.port or 554
     uri = f"rtsp://{host}:{port}{u.path or ''}"
     base = [f"DESCRIBE {uri} RTSP/1.0", "Accept: application/sdp", "User-Agent: TrueVAR-SystemCheck"]
-    code, status, headers, body = await _rtsp_request(host, port, base + ["CSeq: 1"], timeout)
+    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+    try:
+        return await _rtsp_describe_on(reader, writer, host, port, u, uri, base, timeout)
+    finally:
+        writer.close()
+
+
+async def _rtsp_describe_on(reader, writer, host, port, u, uri, base, timeout) -> dict:
+    code, status, headers, body = await _rtsp_exchange(reader, writer, base + ["CSeq: 1"], timeout)
     used = None
     if code == 401 and u.username is not None:
         challenges = headers.get("www-authenticate", [])
@@ -140,8 +159,12 @@ async def rtsp_describe(url: str, timeout: float = 3.0) -> dict:
             import base64
             auth = "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
             used = "basic"
-        code, status, headers, body = await _rtsp_request(
-            host, port, base + ["CSeq: 2", f"Authorization: {auth}"], timeout)
+        login = base + ["CSeq: 2", f"Authorization: {auth}"]
+        try:
+            code, status, headers, body = await _rtsp_exchange(reader, writer, login, timeout)
+        except (ConnectionError, asyncio.IncompleteReadError):
+            # camera hangs up after the 401: answer on a new connection instead
+            code, status, headers, body = await _rtsp_request(host, port, login, timeout)
     return {"code": code, "status": status, "server": (headers.get("server") or [""])[0], "sdp": body, "auth": used}
 
 
@@ -231,6 +254,14 @@ async def camera_subnet(ctx):
                     f"is not active: nmcli connection up <camera-connection> (address {want}).")
     exact = [n for n, a in in_net if a.ip == want.ip]
     if not exact:
+        # At a venue with its own router the configured address is the router itself
+        # (default gateway), so this PC can't have it: being on the network is all that counts.
+        _, routes, _ = await run(["ip", "-4", "route", "show", "default", "dev", in_net[0][0]], timeout=3)
+        gw = re.search(r"default via (\S+)", routes)
+        if gw and gw.group(1) == str(want.ip):
+            return ok(f"Camera network {want.network} on {in_net[0][0]} ({in_net[0][1].ip})",
+                      f"{want.ip} (the network_ip setting) is this network's router, so the PC got "
+                      f"{in_net[0][1].ip} from it. The TkStrike must send the scoreboard to {in_net[0][1].ip}.")
         return warn(f"Camera network present but this PC is {in_net[0][1]}, settings say {want}",
                     "Cameras may still work; the TkStrike/cameras could be configured to the expected address.")
     return ok(f"Camera network {want} on {exact[0]}")

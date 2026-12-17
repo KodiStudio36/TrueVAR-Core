@@ -7,7 +7,7 @@ from plugins.universal.ai_cameraman.settings import AICameramanBaseSettings
 
 class PoomsaeCameramanSettings(AICameramanBaseSettings):
     """Poomsae: frame everyone standing on the (square) competition area —
-    individual, pairs or teams. No kit test and no referee to ignore."""
+    individual, pairs or teams. No kit test; a referee standing at the edge is kept out by enter_inset."""
 
     discipline: Literal["poomsae"] = Field("poomsae", description="Set by the plugin; do not change")
 
@@ -25,6 +25,12 @@ class PoomsaeCameramanSettings(AICameramanBaseSettings):
         0.0, ge=0.0, le=0.5,
         description="How far feet may be outside the blue area, as a fraction of the person's own "
                     "height (0.1 ≈ 17 cm, the same near and far). 0 = feet must be on the blue",
+    )
+    enter_inset: float = Field(
+        0.06, ge=0.0, le=0.3,
+        description="To START being framed, feet must be this far inside the mat edge, as a fraction "
+                    "of the person's height. Keeps a referee/coach standing at the edge out of the "
+                    "shot; people already framed use foot_tolerance. 0 = old behaviour",
     )
 
     # ---- camera style: detail first, hold still, re-frame fast (see autocam.PoomsaeCamera)
