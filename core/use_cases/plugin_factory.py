@@ -5,6 +5,8 @@ from plugins.core.gstreamer_core.plugin import GStreamerCorePlugin
 from plugins.core.ivr.plugin import IVRPlugin
 from plugins.bout_cntrl.livestream_extension.plugin import BoutCntrlLivestreamExtension
 from plugins.core.livestream.plugin import LivestreamCorePlugin
+from plugins.core.av_calibration.plugin import AVCalibrationPlugin
+from plugins.core.operator_link.plugin import OperatorLinkPlugin
 from plugins.core.shuttle_xpress.plugin import ShuttleXpressPlugin
 from plugins.core.stream_clock.plugin import StreamClockPlugin
 from plugins.poomsae.external_screen.plugin import PoomsaeExternalScreenPlugin
@@ -12,6 +14,7 @@ from plugins.poomsae.livestream_extension.plugin import PoomsaeLivestreamExtensi
 from plugins.poomsae.poomsae.plugin import PoomsaeControlPlugin
 from plugins.tkstrike.listener.gen2.plugin import TkStrikeListenerGen2Plugin
 from plugins.tkstrike.livestream_extension.plugin import TkStrikeLivestreamExtension
+from plugins.tkstrike.highlights.plugin import HighlightsPlugin
 from plugins.tkstrike.external_screen.plugin import TkStrikeExternalScreenPlugin
 from plugins.tkstrike.listener.gen3.plugin import TkStrikeListenerGen3Plugin
 from plugins.tkstrike.listener.universal.plugin import TkStrikeListenerUniversalPlugin
@@ -75,6 +78,9 @@ class PluginFactory:
         # StreamClockPlugin: YouTube video position of every performance
         # (core_context["stream_clock"]) — before the plugins that mark.
         stack = [GStreamerCorePlugin, FirebaseSyncPlugin, StreamClockPlugin]
+        # The court's station for TrueVAR PE (status, camera previews on the
+        # same network); other plugins add their part to it.
+        stack.append(OperatorLinkPlugin)
 
         if provider == DAEDO:
             stack.append(IVRPlugin)
@@ -115,6 +121,8 @@ class PluginFactory:
             
         if is_stream:
             stack.append(LivestreamCorePlugin)
+            # A/V sync calibration with the operator's phone (TrueVAR PE)
+            stack.append(AVCalibrationPlugin)
 
             if discipline == KYORUGI:
                 # stack.append(AICameramanKyorugiPlugin)
@@ -122,6 +130,9 @@ class PluginFactory:
                 # True Kyorugi publishes the same scoreboard.* events as
                 # the TkStrike listener, so the same extension streams it.
                 if provider == DAEDO or mode == TRUE_KYORUGI_SYSTEM:
+                    # before the extension: it enables the OBS replay buffer,
+                    # which OBS reads only when the extension starts it
+                    stack.append(HighlightsPlugin)
                     stack.append(TkStrikeLivestreamExtension)
 
             elif discipline == POOMSAE:

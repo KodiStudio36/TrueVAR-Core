@@ -1,6 +1,13 @@
 from pydantic import BaseModel, Field
 from typing import List
 
+
+def camera_rtsp_url(ip: str) -> str:
+    """RTSP URL of a camera entry: a full URL (e.g. a test stream
+    "rtsp://127.0.0.1:8554/cam1") is used as-is, a bare IP gets the
+    TrueVAR camera credentials."""
+    return ip if ip.startswith("rtsp://") else f"rtsp://admin:TaekwondoVAR@{ip}:554"
+
 class CameraSettings(BaseModel):
     is_scoreboard: bool = Field(default=True, description="Enable the USB Scoreboard camera")
     scoreboard_device: int = Field(default=0, description="Video device index (/dev/videoX)")

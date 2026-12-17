@@ -503,6 +503,12 @@ class FirebaseSyncPlugin(BasePlugin):
                 "blue": {"points": payload.get("blue", {}).get("points")},
                 "red": {"points": payload.get("red", {}).get("points")},
             }
+            # Keep winnerEntryId in step with this decision. Left alone,
+            # a value from an earlier decision of the same doc (a result
+            # set before, a corrected WIN) stays and contradicts `win`.
+            win_side = (payload.get("win") or "").lower()
+            winner_entry = (existing.get(win_side) or {}).get("entryId") if win_side in ("blue", "red") else None
+            merge_payload["winnerEntryId"] = winner_entry or None
             self.logger.info(
                 "FirebaseSync: bracket-managed match — writing results only, "
                 "preserving existing identity/roster fields",

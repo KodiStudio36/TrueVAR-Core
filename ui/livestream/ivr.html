@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Livestream Overlay — Video Replay badge</title>
+    <!--
+        Overlay for the IVR scenes ONLY (separate OBS browser source).
+        Unlike kyorugi.html it must NOT get the OBS "Render Delay" filters:
+        it changes together with the scene switch, not with the camera.
+        The same video replay badge as kyorugi.html (same CSS, same spot),
+        always visible, no animation - only its text changes.
+        Data: socket event "ivr_info" {"title", "sub"} + GET
+        /api/taekwondo/ivr-info (a reloaded page shows the current request).
+    -->
+    <link rel="stylesheet" href="static/css/core/tokens.css">
+    <link rel="stylesheet" href="static/css/core/base.css">
+    <link rel="stylesheet" href="static/css/core/components.css">
+    <link rel="stylesheet" href="static/css/sports/taekwondo/taekwondo.css">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+
+<body data-sport="taekwondo">
+    <div class="anchor-bottom-center-fixed replay-badge" id="widget-ivr">
+        <div class="replay-flag bg-warn"><span class="replay-flag-text">VR</span></div>
+        <div class="replay-body">
+            <div class="replay-title">VIDEO REPLAY REQUESTED</div>
+            <div class="replay-sub">PENDING OFFICIAL DECISION</div>
+        </div>
+    </div>
+
+    <script>
+        // The server this page came from (OBS loads it from 127.0.0.1:8000):
+        // a fixed 'localhost' is another origin, and CORS blocks the fetch.
+        const ORIGIN = location.protocol.startsWith('http') ? location.origin : 'http://localhost:8000';
+
+        function render(info) {
+            if (!info) return;
+            if (info.title) document.querySelector('#widget-ivr .replay-title').textContent = info.title;
+            if (info.sub) document.querySelector('#widget-ivr .replay-sub').textContent = info.sub;
+            // VR square: corner colour of who asked (orange when both)
+            const flag = document.querySelector('#widget-ivr .replay-flag');
+            flag.classList.remove('bg-warn', 'bg-blue', 'bg-red');
+            flag.classList.add(info.color === 'blue' || info.color === 'red' ? `bg-${info.color}` : 'bg-warn');
+        }
+
+        async function loadCurrent() {
+            try {
+                const r = await fetch(`${ORIGIN}/api/taekwondo/ivr-info`, { cache: 'no-store' });
+                if (r.ok) render(await r.json());
+            } catch (e) { console.warn('[ivr] could not load current info', e); }
+        }
+
+        const socket = io(`${ORIGIN}/truevar`);
+        socket.on('connect', loadCurrent);   // also after a core restart
+        socket.on('ivr_info', (payload) => render(payload && payload.data));
+    </script>
+</body>
+
+</html>

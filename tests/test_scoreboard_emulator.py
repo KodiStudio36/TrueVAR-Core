@@ -99,6 +99,25 @@ def test_emulator_gen2():
     check("gen2")
 
 
+def test_emulator_sensor_test():
+    """The Sensor test button: Gen2 / Gen3 -> SENSOR_TEST_START / _END before
+    the fight; FOP sends nothing (as the real FOP) but says so in the log."""
+    for system in ("gen2", "gen3"):
+        b = Bench(system)
+        b.load({"id": "9"})
+        b.wait(1)
+        b.sensor_test(wait=b.wait)
+        names = [n for n, _ in b.events]
+        assert "SENSOR_TEST_START" in names and "SENSOR_TEST_END" in names, (system, names)
+        assert "START_FIGHT" not in names, (system, names)
+    b = Bench("fop")
+    b.load({"id": "9"})
+    b.wait(1)
+    b.sensor_test(wait=b.wait)
+    assert not [n for n, _ in b.events if n.startswith("SENSOR_TEST")]
+    assert b.log and b.log[-1]["err"] == "not sent"
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted(globals().items()):

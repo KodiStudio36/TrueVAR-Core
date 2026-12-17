@@ -2,6 +2,8 @@ from datetime import datetime
 import copy
 import re
 
+from plugins.tkstrike.listener.clock_resume import ClockResumeDetector
+
 ALPHA3_TO_ALPHA2 = {
     "AFG": "af", "ALB": "al", "ALG": "dz", "AND": "ad", "ANG": "ao",
     "ARG": "ar", "ARM": "am", "AUS": "au", "AUT": "at", "AZE": "az",
@@ -55,6 +57,7 @@ class TkStrikeStateEngine:
         self.on_event_trigger = on_event_trigger
         
         self.complete_data_counter = 0
+        self.clock_resume = ClockResumeDetector()
         self.data = {}
         self.reset_data()
 
@@ -177,6 +180,12 @@ class TkStrikeStateEngine:
             print(f"🔔 [EVENT] START_ROUND -> Round {self.data['round']} (Clock: {self.data['clk']})")
             self.on_stable_update(self.data)
             self.on_event_trigger("START_ROUND")
+            self.clock_resume.reset()
+
+        # Clock running again after a stop (kye-shi, video replay…)
+        if self.data["state"] == FIGHT_STATE and self.clock_resume.feed(self.data["clk"]):
+            print(f"▶️ [EVENT] RESUME -> clock running again (Clock: {self.data['clk']})")
+            self.on_event_trigger("RESUME", {"clk": self.data["clk"]})
 
         if self.data["doctor"]:
             self.data["doctor"] = False

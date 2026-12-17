@@ -121,6 +121,9 @@ def test_fop_corrections_and_gamjeom():
     # sc1 arrives BEFORE wg1: a gam-jeom must not look like a correction
     for sid in ("gj_blue", "gj_red", "gj_remove_blue"):
         assert corr(sid) == [], sid
+    gj = lambda sid: [(d["corner"], d["delta"]) for n, d in steps[sid] if n == "GAMJEOM"]
+    assert gj("gj_blue") == [("blue", 1)] and gj("gj_red") == [("red", 1)], (gj("gj_blue"), gj("gj_red"))
+    assert gj("gj_remove_blue") == [("blue", -1)], gj("gj_remove_blue")
 
 
 def test_fop_lifecycle():
@@ -162,6 +165,16 @@ def test_gen2_sensor_test_does_not_start_fight():
     _, steps = replay("gen2_3.3.3.jsonl")
     assert "START_FIGHT" not in [n for n, _ in steps["hw_test"] + steps["ready"]]
     assert "START_FIGHT" in [n for n, _ in steps["r1_start"]]
+
+
+def test_sensor_test_events():
+    """Hardware test before the fight: start on the first sensor, end on hwt;0.
+    Gen3 also sends hwt mid-fight (blue_punch step): that is no sensor test."""
+    for name in ("gen2_3.3.3.jsonl", "gen3_5.7.2.jsonl"):
+        run, steps = replay(name)
+        assert "SENSOR_TEST_START" in [n for n, _ in steps["hw_test"]], name
+        assert "SENSOR_TEST_END" in [n for n, _ in steps["ready"]], name
+        assert len(run.of("SENSOR_TEST_START")) == len(run.of("SENSOR_TEST_END")) == 1, name
 
 
 def test_gen2_gamjeom_removed_without_wg1():
@@ -221,6 +234,7 @@ def test_gamjeom_order_and_unexplained_rise():
     run = started()
     run.feed(["sc1;0;sc2;1;", "wg1;1;wg2;0;"], 10).at(11)          # FOP order
     assert run.of("SCORE_CORRECTION") == []
+    assert [(d["corner"], d["delta"], d["count"]) for d in run.of("GAMJEOM")] == [("blue", 1, 1)]
     run.feed(["sc1;0;sc2;6;"], 20).at(21)                          # +5, no kick to explain it
     assert run.of("SCORE_CORRECTION")[0]["delta"] == 5
 

@@ -1,4 +1,5 @@
 import os
+from core.infrastructure.no_cache_static_files import NoCacheStaticFiles
 from fastapi import APIRouter
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel as PydanticBody
@@ -98,5 +99,5 @@ class BoutCntrlLivestreamExtension(BaseLivestreamExtension):
             return {"triggered": True}
 
         static_dir = os.path.join(os.path.dirname(__file__), "static")
-        router.mount("/overlay", StaticFiles(directory=static_dir, html=True), name="box_overlay")
+        router.mount("/overlay", NoCacheStaticFiles(directory=static_dir, html=True), name="box_overlay")
         return router

@@ -19,6 +19,8 @@ def _event_summary(event_name: str, data) -> str:
         return f"{event_name} {d.get('tech')} type {d.get('p_type')}{extra}"
     if event_name == "SCORE_CORRECTION":
         return f"SCORE_CORRECTION {d.get('corner')} {d.get('delta'):+d} ({d.get('undo') or d.get('reason')})"
+    if event_name == "GAMJEOM":
+        return f"GAMJEOM {d.get('corner')} {d.get('delta'):+d} (now {d.get('count')})"
     if event_name == "WIN":
         return f"WIN {str(d.get('win', '')).upper()} {d.get('win_score', '')} {d.get('win_type', '')}".strip()
     if event_name in ("ROUND_END", "IVR", "IVR_DECISION", "IVR_CLOSED", "MEDICAL_START", "MEDICAL_END"):

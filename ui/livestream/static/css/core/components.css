@@ -79,7 +79,9 @@
 .header-legend {
     position: absolute;
     display: grid;
-    grid-template-columns: 1fr repeat(5, 38px);
+    /* one column per stat, same width and gap as the .point-box
+       columns below, so each icon sits centred over its numbers */
+    grid-template-columns: 1fr repeat(5, 32px);
     gap: 2px;
     width: 200px;
     height: 30px;
@@ -91,7 +93,7 @@
     position: relative;
     display: flex;
     height: 100%;
-    width: 38px;
+    width: 32px;
     align-items: center;
     justify-content: center;
     color: var(--text-white);
@@ -378,13 +380,16 @@
     animation: ticker-scroll var(--ticker-speed) linear;
 }
 
+/* Same spot in kyorugi.html and ivr.html (OBS "IVR Scene", 1280x720):
+   centred on the canvas, and vertically in the strip between the replay
+   capture (bottom at y 597) and the bottom edge: (123 - 72) / 2 = 26 px. */
 .replay-badge {
     display: inline-flex;
-    height: 60px;
+    height: 72px;           /* flag 72 = title 42 + gap 2 + sub 28 */
     gap: 2px;
     user-select: none;
     left: 50%;
-    bottom: 70px;
+    bottom: 26px;
     transform: translate(-50%, 0);
 }
 
@@ -411,6 +416,7 @@
 }
 
 .replay-title {
+    white-space: nowrap;
     background-color: var(--bg-panel);
     color: #fff;
     font-size: 19px;
@@ -422,6 +428,7 @@
 }
 
 .replay-sub {
+    white-space: nowrap;   /* the reasons ("FALLING DOWN · …") on one line */
     background-color: var(--bg-row);
     font-size: 15px;
     font-weight: 500;

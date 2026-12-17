@@ -8,3 +8,8 @@ config/
 build/
 dist/
 *.egg-info/
+
+# System check reports (core/system_check)
+logs/system_check/
+# A/V sync calibration of this unit (plugins/core/av_calibration)
+data/av_calibration.json

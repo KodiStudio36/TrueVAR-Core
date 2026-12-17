@@ -26,6 +26,8 @@ CORNERS = ("blue", "red")
 NUM = {"blue": "1", "red": "2"}
 OTHER = {"blue": "red", "red": "blue"}
 DECISIONS = ("PTF", "PTG", "SUP", "RSC", "WDR", "DSQ", "DQB", "PUN")
+# Gen2 / Gen3 hardware test: open, the four sensors, close
+SENSOR_TEST = (1, 4, 2, 5, 3, 0)
 
 
 def _round():
@@ -374,6 +376,34 @@ class Emulator:
         word = "UDP" if self.fop else "Udp"
         self.send(f"{word} Port {self.port_label} {'connected' if up else 'disconnected'};")
 
+    def sensor_test(self, step_s=1.5, wait=None):
+        """Hardware test before the fight, as recorded from Gen2 / Gen3:
+        hwt;1 opens it, 4 / 2 / 5 / 3 are the sensors, hwt;0 closes it.
+        FOP sends nothing during its sensor test (fop_1.6.0 recording), so
+        in FOP mode only a note goes to the log. `wait` replaces the real
+        sleep (tests)."""
+        if self.fop:
+            self.note("Sensor test: FOP sends no packets for it (nothing for TrueVAR to see) "
+                      "— switch System to TkStrike Gen2 / Gen3 to emulate it.")
+            return
+
+        def run():
+            for v in SENSOR_TEST:
+                self.send(f"hwt;{v}")
+                if v:
+                    (wait or time.sleep)(step_s)
+        if wait:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True).start()
+
+    def note(self, text: str) -> None:
+        """A line in the page's packet log that was NOT sent."""
+        with self.lock:
+            self.seq += 1
+            self.log.append({"seq": self.seq, "t": time.time(), "text": f"({text})", "err": "not sent"})
+            del self.log[:-500]
+
     def raw(self, text):
         for line in text.splitlines():
             if line.strip():
@@ -437,6 +467,7 @@ kbd{background:#333;border-radius:3px;padding:0 4px;font-size:11px;color:#aaa}
   <label>Red<input id="m_red" value="Zoé O'Neil-Smith" size="15"></label><label>Ctry<input id="m_rc" value="IRL" size="3"></label>
   <label>Round (s)<input id="m_rt" value="120" size="4"></label><label>Hit level<input id="m_hl" value="20" size="3"></label>
   <button class="go" onclick="load()">Load match <kbd>L</kbd></button>
+  <button onclick="act('sensor_test')" title="TkStrike Gen2 / Gen3 only: FOP sends nothing for its sensor test">Sensor test</button>
  </div></div>
  <div id="board">
   <div class="corner blue"><div class="name" id="bn">–</div><div class="big" id="bs">0</div><div class="muted" id="bx"></div>
@@ -561,6 +592,8 @@ def make_handler(emu: Emulator):
                     emu.win(a["corner"], a.get("decision", "PTF"))
                 elif action == "connection":
                     emu.connection(bool(a.get("up", True)))
+                elif action == "sensor_test":
+                    emu.sensor_test()
                 elif action == "raw":
                     emu.raw(a.get("text", ""))
                 elif action == "config":

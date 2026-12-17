@@ -53,9 +53,15 @@ export class WidgetRegistry {
     updateAll(data) {
         this.widgets.forEach((w) => {
             if (w.bindsData === false) return;
-            const prepared = w.prepareData ? w.prepareData(data) : data;
-            bindData(w.el, prepared);
-            if (w.onUpdate) w.onUpdate(w.el, data, prepared);
+            // One widget failing (bad data, stale cached module…) must not
+            // leave every other widget showing its placeholder HTML.
+            try {
+                const prepared = w.prepareData ? w.prepareData(data) : data;
+                bindData(w.el, prepared);
+                if (w.onUpdate) w.onUpdate(w.el, data, prepared);
+            } catch (err) {
+                console.error(`[widget-registry] update of "${w.id}" failed`, err);
+            }
         });
     }
 

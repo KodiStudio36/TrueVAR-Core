@@ -38,6 +38,9 @@ Callbacks (same contract as the old Gen2/Gen3 parsers):
                              WIN, BLUE_SCORE / RED_SCORE {p_type, ...}, IVR,
                              and new ones: SCORE_CORRECTION, PAUSE, RESUME,
                              MEDICAL_START, MEDICAL_END, ROUND_END,
+                             GAMJEOM {corner penalized, delta, count, round},
+                             SENSOR_TEST_START, SENSOR_TEST_END (hardware
+                             test before the fight, Gen2 / Gen3 hwt),
                              IVR_DECISION, IVR_CLOSED, RESYNC,
                              SCOREBOARD_CONNECTED, SCOREBOARD_DISCONNECTED
 The parser is synchronous and clock-injected: feed(text, now) for packets,
@@ -194,6 +197,7 @@ class ScoreboardParser:
         self._round_started = 0
         self._last_tick_t = 0.0
         self.paused = False
+        self._sensor_test = False         # hardware test (hwt) running
 
     # ── public API ────────────────────────────────────────────────────────
     def feed(self, text: str, now: Optional[float] = None) -> None:
@@ -307,6 +311,16 @@ class ScoreboardParser:
         # Sensor test (Gen2/Gen3: 1 opens it, 2..5 = sensor, 0 closes it).
         if self.start_fight_on_sensor_test and self.data["state"] == READY_STATE:
             self._trigger_fight_start()
+        # Only the test before the fight: Gen3 also sends hwt mid-fight.
+        if self.data.get("fight_started") or not self.data.get("match_id"):
+            return
+        testing = _int(p[1] if len(p) > 1 else 0) != 0
+        if testing and not self._sensor_test:
+            self._sensor_test = True
+            self._event("SENSOR_TEST_START", {"match_id": self.data["match_id"]})
+        elif not testing and self._sensor_test:
+            self._sensor_test = False
+            self._event("SENSOR_TEST_END", {"match_id": self.data["match_id"]})
 
     def _on_hl1(self, p):
         self._hit("blue", p)
@@ -440,6 +454,7 @@ class ScoreboardParser:
     # ── match load ────────────────────────────────────────────────────────
     def _begin_load(self):
         self._prev = self.data
+        self._sensor_test = False
         self.reset_data()
         self.data["source"] = self.system
         self._loading = True
@@ -543,6 +558,13 @@ class ScoreboardParser:
             for corner in CORNERS:
                 self._round_stats(corner)["points"] = str(sc[corner])
         if wg:
+            if not round_changed:
+                for corner in CORNERS:
+                    delta = wg[corner] - self._wg[corner]
+                    if delta:
+                        self._event("GAMJEOM", {"corner": corner, "delta": delta, "count": wg[corner],
+                                                "round": self.data["round"],
+                                                "via": "ivr" if ivr_decision else None})
             self._wg = wg
             self._set_penalties(wg)
         for p in rsts:

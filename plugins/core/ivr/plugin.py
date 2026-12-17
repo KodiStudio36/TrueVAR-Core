@@ -25,6 +25,10 @@ class IVRPlugin(BasePlugin):
         scoreboard.WIN         winner decided    -> stop_recording {delay_s, match_id}
                                (the IVR app runs the delay itself)
 
+    Replay auto-close: an open replay is closed (hide_replay) when the fight
+    clock runs again - scoreboard.RESUME (clock restarted after a stop) or
+    scoreboard.START_ROUND - so the IVR goes back to recording the fight.
+
     Recording protection: before the GStreamer core stops its pipeline (rebuild,
     settings change, restart) it awaits gstreamer.pipeline.stopping; we tell the
     IVR to finalize its files (suspend_recording) and wait for its ack. On
@@ -91,6 +95,8 @@ class IVRPlugin(BasePlugin):
         # Last known external-screen mirror state, re-sent on every (re)connect
         # so the IVR "Mirroring the screen" badge is right after an IVR restart.
         self._is_mirror = False
+        # IVR app has its replay screen open (from replay_opened/closed + state)
+        self._replay_open = False
 
     # ------------------------------------------------------------------ identity
 
@@ -133,6 +139,9 @@ class IVRPlugin(BasePlugin):
                 ("scoreboard.START_FIGHT", self._on_fight_started),
                 ("scoreboard.WIN", self._on_win),
                 ("scoreboard.IVR", self._on_ivr_requested),
+                # Fight clock running again -> close the replay, recording resumes
+                ("scoreboard.RESUME", self._on_clock_resumed),
+                ("scoreboard.START_ROUND", self._on_clock_resumed),
                 # Finalize the recording before the core pipeline (shm) goes down
                 ("gstreamer.pipeline.stopping", self._on_pipeline_stopping),
                 ("gstreamer.pipeline.started", self._on_pipeline_started),
@@ -233,6 +242,7 @@ class IVRPlugin(BasePlugin):
             return
         was_recording = self.is_recording
         self.is_recording = False
+        self._replay_open = False
         if self._suspend_ack is not None:
             self._suspend_ack.set()          # don't hold up a pipeline rebuild
         unexpected = was_recording and not self._stopping
@@ -277,6 +287,10 @@ class IVRPlugin(BasePlugin):
             self.fight_num = data.get("fight_num")
         elif event == "recording_stopped":
             self.is_recording = False
+        elif event == "replay_opened":
+            self._replay_open = True
+        elif event == "replay_closed":
+            self._replay_open = False
         elif event == "recording_suspended":
             if self._suspend_ack is not None:
                 self._suspend_ack.set()
@@ -353,6 +367,7 @@ class IVRPlugin(BasePlugin):
         """IVR (re)connected and reported what it is doing."""
         self.is_recording = bool(state.get("is_recording"))
         self.fight_num = state.get("fight_num") or self.fight_num
+        self._replay_open = state.get("screen") == "replay"
         ivr_match = state.get("match_id")
         # IVR restarted / was down at NEW_FIGHT while a match is on: record it.
         if (not self.is_recording and self._match_is_on()
@@ -403,6 +418,14 @@ class IVRPlugin(BasePlugin):
             self.logger.info("IVR Requested — triggering IVR replay.")
             log_hub.push("ivr", "Scoreboard IVR request -> show_replay")
         await self.send_event("show_replay")
+
+    async def _on_clock_resumed(self, data: dict):
+        """The fight goes on: close the replay so the recording continues."""
+        if not self._replay_open:
+            return
+        log_hub.push("ivr", f"Fight clock running again ({data.get('clk', 'round start')}) "
+                            f"-> hide_replay, recording resumes")
+        await self.send_event("hide_replay")
 
     async def _on_mirror_changed(self, data: dict):
         self._is_mirror = bool(data.get("is_mirror", False))
@@ -468,6 +491,7 @@ class IVRPlugin(BasePlugin):
             "delete_records": self._settings.delete_records,
             "auto_record":    self._settings.auto_record,
             "is_scoreboard":  self._is_scoreboard_enabled(),
+            "replay_start_from_end_s": self._settings.replay_start_from_end_s,
             "key_binds":      self._settings.key_binds.model_dump(),
         }
         try:

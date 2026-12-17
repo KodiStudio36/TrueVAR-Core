@@ -15,6 +15,10 @@
             <div class="flex items-center gap-4">
                 <h1 class="text-2xl font-bold">System Status</h1>
                 <div id="networkInfo" class="flex flex-wrap items-center gap-2"></div>
+                <button id="checkBtn" onclick="openCheck(true)"
+                    class="flex items-center gap-2 text-sm font-bold px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500">
+                    System Check <span id="checkBadge" class="hidden text-xs px-2 rounded-full"></span>
+                </button>
             </div>
             <div id="tournamentInfo" class="text-right"></div>
         </div>
@@ -82,6 +86,23 @@
         </div>
     </div>
 
+    <!-- System check report (core/system_check, /api/system/check) -->
+    <div id="checkModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-start justify-center p-6">
+        <div class="bg-gray-900 border border-gray-700 rounded-lg w-full max-w-5xl max-h-full flex flex-col">
+            <div class="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-700">
+                <h3 class="text-xl font-bold">System Check</h3>
+                <span id="checkSummary" class="text-sm text-gray-300"></span>
+                <label class="ml-auto text-xs text-gray-300 flex items-center gap-1">
+                    <input type="checkbox" id="checkProblemsOnly" checked onchange="renderCheck()"> problems only
+                </label>
+                <button onclick="copyCheck()" class="text-xs px-2 py-1 rounded bg-gray-700 hover:bg-gray-600">Copy report</button>
+                <button id="checkRunBtn" onclick="runCheck()" class="text-xs px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 font-bold">Run again</button>
+                <button onclick="closeCheck()" class="text-gray-400 hover:text-white text-lg leading-none">✕</button>
+            </div>
+            <div id="checkBody" class="overflow-y-auto p-4 space-y-4 text-sm"></div>
+        </div>
+    </div>
+
     <script>
         const STATE_COLORS = {
             active: "bg-green-500",
@@ -116,6 +137,8 @@
             diag: { label: "Diagnostics", badge: "bg-emerald-800 text-emerald-100" },
             stats: { label: "Stats", badge: "bg-teal-900 text-teal-100", off: true },
             ui: { label: "Dashboard", badge: "bg-blue-800 text-blue-100" },
+            check: { label: "System Check", badge: "bg-indigo-800 text-indigo-100" },
+            audio: { label: "Audio", badge: "bg-pink-800 text-pink-100" },
         };
         const LEVEL_CLASS = { error: "text-red-400", warning: "text-yellow-300", info: "", debug: "text-gray-500" };
         const MAX_ENTRIES = 5000, MAX_DOM = 2000;
@@ -777,6 +800,144 @@
             currentSettingsPlugin = null;
         }
 
+        // ------------------------------------------------------------------ system check
+        // core/system_check: every check + its fix. Runs by itself ~45 s after
+        // every boot; the badge on the header button shows the latest result.
+
+        const CHECK_STYLE = {
+            fail: { icon: "✖", cls: "text-red-400", box: "border-red-700 bg-red-950/40", badge: "bg-red-600" },
+            warn: { icon: "▲", cls: "text-yellow-300", box: "border-yellow-700 bg-yellow-950/30", badge: "bg-yellow-500 text-black" },
+            info: { icon: "i", cls: "text-cyan-300", box: "border-gray-700", badge: "bg-cyan-700" },
+            ok: { icon: "✔", cls: "text-green-400", box: "border-gray-800", badge: "bg-green-600" },
+            skip: { icon: "–", cls: "text-gray-500", box: "border-gray-800", badge: "bg-gray-600" },
+        };
+        let checkReport = null, checkRunning = false, checkLocalRun = false;
+
+        function renderCheckBadge() {
+            const b = document.getElementById("checkBadge");
+            if (checkRunning) { b.className = "text-xs px-2 rounded-full bg-gray-700 animate-pulse"; b.textContent = "running…"; return; }
+            if (!checkReport) { b.className = "hidden"; return; }
+            const c = checkReport.counts, st = CHECK_STYLE[checkReport.overall] || CHECK_STYLE.ok;
+            b.className = `text-xs px-2 rounded-full ${st.badge}`;
+            b.textContent = c.fail ? `${c.fail} failed${c.warn ? ` · ${c.warn} warn` : ""}` : c.warn ? `${c.warn} warnings` : "all OK";
+        }
+
+        function checkItemHtml(r) {
+            const st = CHECK_STYLE[r.status] || CHECK_STYLE.info;
+            const act = r.action ? `<button class="mt-2 text-xs px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 font-bold"
+                onclick='runCheckAction(${JSON.stringify(JSON.stringify(r.action))}, this)'>${esc(r.action.label)}</button>` : "";
+            const fix = r.fix && (r.status === "fail" || r.status === "warn")
+                ? `<div class="mt-1 text-emerald-300"><span class="font-bold">Fix:</span> ${esc(r.fix)}</div>` : "";
+            return `<div class="border rounded px-3 py-2 ${st.box}">
+                <div class="flex gap-2"><span class="${st.cls} font-bold w-4 shrink-0 text-center">${st.icon}</span>
+                <div class="min-w-0 flex-1"><div class="font-semibold ${r.status === "ok" || r.status === "skip" ? "text-gray-300" : ""}">${esc(r.title)}</div>
+                ${r.detail ? `<div class="text-gray-400 whitespace-pre-wrap break-words text-xs mt-0.5">${esc(r.detail)}</div>` : ""}
+                ${fix}${act}</div></div></div>`;
+        }
+
+        function renderCheck() {
+            const body = document.getElementById("checkBody");
+            const sum = document.getElementById("checkSummary");
+            document.getElementById("checkRunBtn").disabled = checkRunning;
+            document.getElementById("checkRunBtn").textContent = checkRunning ? "Running…" : "Run again";
+            if (checkRunning && !checkReport) {
+                sum.textContent = "";
+                body.innerHTML = `<p class="text-gray-300 animate-pulse">Checking network, cameras, pipeline, audio, OBS, devices… (about 10–20 s)</p>`;
+                return;
+            }
+            if (!checkReport) { body.innerHTML = `<p class="text-gray-400">No check has run yet.</p>`; return; }
+            const R = checkReport, c = R.counts;
+            sum.innerHTML = `<span class="${(CHECK_STYLE[R.overall] || {}).cls} font-bold">${R.overall.toUpperCase()}</span>
+                &nbsp;${c.fail} failed · ${c.warn} warnings · ${c.ok} OK · ${c.info} info
+                <span class="text-gray-500">&nbsp;— ${esc(R.started_at.replace("T", " "))}, ${R.duration_s} s, ${esc(R.trigger || "")}${checkRunning ? " · running again…" : ""}</span>`;
+            const only = document.getElementById("checkProblemsOnly").checked;
+            const parts = [];
+            if (!R.booted) parts.push(`<p class="text-yellow-300">The core is not booted: pipeline, IVR, overlay and scoreboard runtime checks are skipped.</p>`);
+            for (const cat of R.categories) {
+                const all = R.results.filter(r => r.category === cat);
+                const rows = only ? all.filter(r => r.status === "fail" || r.status === "warn") : all;
+                const bad = all.filter(r => r.status === "fail").length, w = all.filter(r => r.status === "warn").length;
+                const head = bad ? `<span class="text-red-400">${bad} failed</span>` : w ? `<span class="text-yellow-300">${w} warnings</span>` : `<span class="text-green-400">OK</span>`;
+                parts.push(`<div><h4 class="font-bold text-gray-200 mb-1">${esc(cat)} <span class="text-xs font-normal">${head}</span></h4>
+                    <div class="space-y-1">${rows.map(checkItemHtml).join("") || `<div class="text-xs text-gray-500 pl-6">nothing to report</div>`}</div></div>`);
+            }
+            body.innerHTML = parts.join("");
+        }
+
+        async function runCheck() {
+            if (checkRunning) return;
+            checkRunning = checkLocalRun = true; renderCheckBadge(); renderCheck();
+            log("System check started");
+            try {
+                const res = await fetch("/api/system/check", { method: "POST" });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                checkReport = await res.json();
+            } catch (e) {
+                log(`System check failed: ${e.message}`, "error");
+            } finally {
+                checkRunning = checkLocalRun = false; renderCheckBadge(); renderCheck();
+            }
+        }
+
+        function openCheck(run) {
+            document.getElementById("checkModal").classList.remove("hidden");
+            renderCheck();
+            if (run) runCheck();
+        }
+        function closeCheck() { document.getElementById("checkModal").classList.add("hidden"); }
+        document.getElementById("checkModal").addEventListener("click", e => { if (e.target.id === "checkModal") closeCheck(); });
+
+        async function runCheckAction(actionJson, btn) {
+            const a = JSON.parse(actionJson);
+            btn.disabled = true; btn.textContent = "Working…";
+            try {
+                const res = await fetch("/api/system/check/action", {
+                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, args: a.args || {} }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+                btn.textContent = `✔ ${data.message}`; btn.className = "mt-2 text-xs px-3 py-1 rounded bg-green-700";
+                log(`Fix: ${data.message}`);
+            } catch (e) {
+                btn.disabled = false; btn.textContent = `Failed: ${e.message} — retry`; btn.className = "mt-2 text-xs px-3 py-1 rounded bg-red-700";
+                log(`Fix ${a.id} failed: ${e.message}`, "error");
+            }
+        }
+
+        function copyCheck() {
+            if (!checkReport) return;
+            const lines = [`TrueVAR system check — ${checkReport.host} — ${checkReport.started_at} — ${checkReport.overall.toUpperCase()}`];
+            for (const cat of checkReport.categories) {
+                const rows = checkReport.results.filter(r => r.category === cat && r.status !== "skip");
+                if (!rows.length) continue;
+                lines.push("", `== ${cat} ==`);
+                for (const r of rows) {
+                    lines.push(`[${r.status.toUpperCase()}] ${r.title}`);
+                    if (r.detail) lines.push("    " + r.detail.replace(/\n/g, "\n    "));
+                    if (r.fix && (r.status === "fail" || r.status === "warn")) lines.push("    FIX: " + r.fix);
+                }
+            }
+            const text = lines.join("\n");
+            (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+                .then(() => log("System check report copied to the clipboard"))
+                .catch(() => { const w = window.open("", "_blank"); if (w) w.document.body.innerText = text; });
+        }
+
+        async function pollCheck() {
+            try {
+                const res = await fetch("/api/system/check/last");
+                if (res.ok) {
+                    const d = await res.json();
+                    const fresh = d.report && (!checkReport || d.report.started_at !== checkReport.started_at);
+                    if (d.report) checkReport = d.report;
+                    if (!checkLocalRun) checkRunning = !!d.running;   // e.g. the automatic run after boot
+                    renderCheckBadge();
+                    if ((fresh || !d.running) && !document.getElementById("checkModal").classList.contains("hidden")) renderCheck();
+                }
+            } catch (e) { }
+            setTimeout(pollCheck, 10000);
+        }
+
         document.getElementById("logSearch").addEventListener("input", rerenderLog);
         renderSourceChips();
         log("Dashboard opened. Waiting for log stream…");
@@ -785,6 +946,8 @@
         setInterval(fetchStatus, 5000);
         pollLogs();
         pollHealth();
+        pollCheck();
+        if (location.hash === "#check") openCheck(false);   // direct link: /dashboard#check
     </script>
 </body>
 

@@ -11,7 +11,8 @@ from core.use_cases.application_bootstrapper import ApplicationBootstrapper
 # OBS marks every run with a file in this folder and deletes it on a clean exit.
 # A leftover file (OBS was killed) makes the next start block on the
 # "OBS did not shut down properly — launch in Safe Mode?" dialog.
-_OBS_SENTINEL_DIR = Path.home() / ".config" / "obs-studio" / ".sentinel"
+_OBS_DIR = Path.home() / ".config" / "obs-studio"
+_OBS_SENTINEL_DIR = _OBS_DIR / ".sentinel"
 _STOP_TIMEOUT_S = 15.0       # OBS gets this long to quit cleanly before SIGKILL
 _CONNECT_TIMEOUT_S = 45.0    # a fresh OBS with browser sources can take a while to open its WebSocket
 
@@ -42,6 +43,10 @@ class OBSAdapter(BroadcasterPort):
         self.client = None
         self.connected = False
         self._obs_process = None
+        # Output settings other plugins need, written into the OBS profile before
+        # OBS starts (OBS only reads them at startup), e.g. the replay buffer:
+        #     {"replay_buffer": True, "replay_buffer_seconds": 30}
+        self.profile_requirements: dict = {}
 
     async def boot_application(self, collection_name: str, workspace: int) -> bool:
         """(Re)starts OBS with the given scene collection — always a FRESH process.
@@ -53,6 +58,7 @@ class OBSAdapter(BroadcasterPort):
         await self.shutdown()                      # the OBS this adapter started
         await self._stop_foreign_obs()             # any other OBS (orphans, other adapters)
         self._clear_unclean_shutdown_marker()
+        self._apply_profile_requirements()
         cmd = ["obs", "--collection", collection_name, "--disable-missing-files-check"]
         return await self._bootstrapper.boot(
             cmd=cmd, 
@@ -161,6 +167,82 @@ class OBSAdapter(BroadcasterPort):
                 pass
         if stale:
             self.logger.info(f"Cleared {len(stale)} stale OBS unclean-shutdown marker(s).")
+
+    # --- Profile (output settings OBS reads only at startup) ---
+
+    def _current_profile_ini(self) -> Path | None:
+        """basic.ini of the profile OBS will start with (user.ini, older OBS: global.ini)."""
+        for name in ("user.ini", "global.ini"):
+            ini = _OBS_DIR / name
+            if not ini.exists():
+                continue
+            section = None
+            for line in ini.read_text(errors="replace").splitlines():
+                s = line.strip()
+                if s.startswith("["):
+                    section = s
+                elif section == "[Basic]" and s.startswith("ProfileDir="):
+                    path = _OBS_DIR / "basic" / "profiles" / s.split("=", 1)[1] / "basic.ini"
+                    return path if path.exists() else None
+        return None
+
+    def _apply_profile_requirements(self) -> None:
+        """Writes self.profile_requirements into the profile OBS is about to load.
+        Only with OBS stopped (it rewrites the file on exit)."""
+        req = self.profile_requirements
+        if not req.get("replay_buffer") or _obs_pids():
+            return
+        ini = self._current_profile_ini()
+        if ini is None:
+            self.logger.warning("OBS profile not found — replay buffer could not be enabled.")
+            return
+        seconds = str(int(req.get("replay_buffer_seconds", 30)))
+        wanted = {"RecRB": "true", "RecRBTime": seconds}
+        lines = ini.read_text(errors="replace").splitlines()
+        section, seen, out, changed = None, set(), [], False
+
+        def flush_missing():
+            nonlocal changed
+            if section in ("[SimpleOutput]", "[AdvOut]"):
+                for k, v in wanted.items():
+                    if (section, k) not in seen:
+                        out.append(f"{k}={v}")
+                        changed = True
+
+        for line in lines:
+            s = line.strip()
+            if s.startswith("["):
+                flush_missing()
+                section = s
+            elif section in ("[SimpleOutput]", "[AdvOut]") and "=" in s:
+                k = s.split("=", 1)[0]
+                if k in wanted:
+                    seen.add((section, k))
+                    if s != f"{k}={wanted[k]}":
+                        line, changed = f"{k}={wanted[k]}", True
+            out.append(line)
+        flush_missing()
+        if changed:
+            ini.write_text("\n".join(out) + "\n")
+            self.logger.info(f"OBS profile: replay buffer enabled ({seconds} s) in {ini}")
+
+    # --- Generic requests (obs-websocket v5) ---
+
+    def call(self, request_name: str, **data) -> dict:
+        """Any obs-websocket request, e.g. call("SaveReplayBuffer").
+        Returns the response data; raises RuntimeError when OBS refuses or is not connected."""
+        if not self.connected or not self.client:
+            raise RuntimeError("OBS is not connected")
+        r = self.client.call(getattr(requests, request_name)(**data))
+        if not r.status:
+            raise RuntimeError(f"OBS {request_name} failed: {r.datain}")
+        return r.datain
+
+    def try_call(self, request_name: str, **data) -> dict | None:
+        try:
+            return self.call(request_name, **data)
+        except Exception:
+            return None
 
     # --- Broadcaster Controls ---
 

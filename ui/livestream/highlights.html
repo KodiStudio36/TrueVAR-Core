@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Livestream Overlay — Highlights REPLAY tag</title>
+    <!--
+        Overlay for the "Highlights Scene" ONLY (browser source "Highlights
+        Overlay", created by the Highlights plugin). No Render Delay filters:
+        the clips are files, the tag follows the player directly.
+        Only a small REPLAY chip, bottom-left (where the poomsae name sits).
+        Data: socket event "highlight_info" {visible, ...} +
+        GET /api/highlights/info (a reloaded page).
+    -->
+    <link rel="stylesheet" href="static/css/core/tokens.css">
+    <link rel="stylesheet" href="static/css/core/base.css">
+    <link rel="stylesheet" href="static/css/core/components.css">
+    <link rel="stylesheet" href="static/css/sports/taekwondo/taekwondo.css">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        /* The only highlights widget: a small REPLAY chip, bottom-left, in the
+           same place and style as the poomsae name chip (poomsae.html). */
+        #hl-replay .header-grid {
+            display: grid;
+            grid-template-columns: auto;
+            height: 32px;
+        }
+
+        #hl-replay .chip-id {
+            background-color: var(--color-warn);
+            padding: 0 14px;
+            letter-spacing: 1px;
+            white-space: nowrap;
+        }
+
+        #hl-replay {
+            transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+
+        #hl-replay.off {
+            opacity: 0;
+            transform: translateX(-16px);
+        }
+    </style>
+</head>
+
+<body data-sport="taekwondo">
+    <div class="anchor-bottom-left off" id="hl-replay">
+        <div class="header-grid">
+            <div class="chip-id">REPLAY</div>
+        </div>
+    </div>
+
+    <script>
+        // The server this page came from (OBS loads it from 127.0.0.1:8000):
+        // a fixed 'localhost' is another origin, and CORS blocks the fetch.
+        const ORIGIN = location.protocol.startsWith('http') ? location.origin : 'http://localhost:8000';
+        const tag = document.getElementById('hl-replay');
+
+        function render(info) {
+            tag.classList.toggle('off', !(info && info.visible));
+        }
+
+        async function loadCurrent() {
+            try {
+                const r = await fetch(`${ORIGIN}/api/highlights/info`, { cache: 'no-store' });
+                if (r.ok) render(await r.json());
+            } catch (e) { console.warn('[highlights] could not load current info', e); }
+        }
+
+        const socket = io(`${ORIGIN}/truevar`);
+        socket.on('connect', loadCurrent);   // also after a core restart
+        socket.on('highlight_info', (payload) => render(payload && payload.data));
+    </script>
+</body>
+
+</html>

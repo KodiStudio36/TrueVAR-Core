@@ -56,7 +56,8 @@
 }
 
 [data-anim="corner"].is-entering .chip-id,
-[data-anim="corner"].is-entering .chip-label,
+[data-anim="corner"].is-entering .chip-label:not(.chip-label-switcher > *),
+[data-anim="corner"].is-entering .chip-label-switcher,
 [data-anim="corner"].is-entering .row-content {
     opacity: 0;
 }
@@ -70,7 +71,10 @@
     animation: anim-slide-in-left var(--t-base) var(--ease-out) forwards;
 }
 
-[data-anim="corner"].is-entering .chip-label {
+/* A label switcher (match label / BREAK label) slides in as one piece:
+   animating its labels one by one made the hidden one visible too. */
+[data-anim="corner"].is-entering .chip-label:not(.chip-label-switcher > *),
+[data-anim="corner"].is-entering .chip-label-switcher {
     animation: anim-slide-out-right var(--t-base) var(--ease-out) 0.2s forwards;
 }
 
@@ -88,11 +92,25 @@
     animation: anim-retract var(--t-base) var(--ease-snap) forwards;
 }
 
+/* Score boxes: only after the names have landed (names 0.6–1.0 s),
+   one box after another, left to right. Without this they stood on
+   screen from the first frame, before the names. */
+[data-anim="corner"].is-entering .score-elements > * {
+    opacity: 0;
+    animation: anim-fade-slide-right var(--t-fast) var(--ease-soft) 0.95s forwards;
+}
+
+[data-anim="corner"].is-entering .score-elements > :nth-child(2) { animation-delay: 1.03s; }
+[data-anim="corner"].is-entering .score-elements > :nth-child(3) { animation-delay: 1.11s; }
+[data-anim="corner"].is-entering .score-elements > :nth-child(4) { animation-delay: 1.19s; }
+[data-anim="corner"].is-entering .score-elements > :nth-child(n+5) { animation-delay: 1.27s; }
+
 /* Optional extra reveal for a sub-region added after the main
    sequence settles (e.g. a live clock chip) — sports opt in by
-   adding class "clip-reveal" to that element. */
+   adding class "clip-reveal" to that element. Together with the
+   score boxes, after the names. */
 [data-anim="corner"].is-entering .clip-reveal {
-    animation: anim-clip-reveal 0.2s var(--ease-out) 0.9s both;
+    animation: anim-clip-reveal 0.2s var(--ease-out) 0.95s both;
 }
 
 @keyframes anim-slide-in-left {

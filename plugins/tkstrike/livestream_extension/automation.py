@@ -1,5 +1,6 @@
 import asyncio
-from typing import Optional
+import time
+from typing import Callable, Optional
 
 from core.domain.ports.database_port import DatabasePort
 from core.domain.ports.overlay_broadcaster_port import OverlayBroadcaster
@@ -23,6 +24,46 @@ _TEMP_HIDE_EVENTS = (
 _ROUND_RESET_IDS = ["widget-winner", "widget-round-results", "widget-next-round"]
 
 _IVR_SCENES = ("ivr", "ivr_closeup")
+
+# How long the post-round / post-fight flows show their widgets before the
+# highlights: the reel is prepared meanwhile (see _post_round_flow).
+_POST_ROUND_S = 4 + 10
+_POST_FIGHT_S = 2 + 8
+_FULL_NAMES_S = 8      # full names on the scoreboard at the start of a fight
+
+# Athlete name bars during the hardware (sensor) test before the fight: up
+# while the test runs, at least / at most this long.
+_TEST_BARS_MIN_S = 6
+_TEST_BARS_MAX_S = 60
+
+# Request buttons the referee asks for (not a coach), see the IVR app.
+_REFEREE_REASONS = {"head_kick"}
+
+
+def _who(r: dict) -> str:
+    if r.get("reason") in _REFEREE_REASONS:
+        return "REFEREE"
+    return f"{str(r.get('side', '')).upper()} COACH"
+
+
+IVR_BADGE_DEFAULT = {"title": "VIDEO REPLAY REQUESTED", "sub": "PENDING OFFICIAL DECISION", "color": None}
+
+
+def ivr_badge_text(requests: list[dict]) -> dict:
+    """Replay badge text for the coach requests from the IVR app:
+         one requester  -> "BLUE COACH REQUESTS VIDEO REPLAY" / "FALLING DOWN"
+         several        -> "VIDEO REPLAY REQUESTED" / "BLUE COACH: … · RED COACH: …"
+    Who asked is written out (no blue/red colour)."""
+    # VR square: the corner that asked (blue/red); both corners -> default (orange)
+    sides = {r.get("side") for r in requests}
+    color = sides.pop() if len(sides) == 1 and sides <= {"blue", "red"} else None
+    items = [(_who(r), str(r.get("label") or r.get("reason", "")).upper()) for r in requests]
+    requesters = {w for w, _ in items}
+    if len(requesters) == 1:
+        return {"title": f"{items[0][0]} REQUESTS VIDEO REPLAY",
+                "sub": " · ".join(label for _, label in items), "color": color}
+    return {"title": "VIDEO REPLAY REQUESTED",
+            "sub": " · ".join(f"{w}: {label}" for w, label in items), "color": color}
 
 
 class TkStrikeStreamAutomation(BaseAutomationEngine):
@@ -71,11 +112,22 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
 
         # Match / IVR state
         self._phase = PHASE_IDLE
+        # Full names on the scoreboard already shown for this fight (they
+        # are shown once, at the start of the fight — not every round).
+        self._full_names_shown = False
+        # Set when the hardware test ends (SENSOR_TEST_END): the name bars go.
+        self._sensor_test_done = asyncio.Event()
         self._match_active = False     # START_FIGHT … WIN
         self._replay_open = False      # IVR app has its replay screen open
         self._ivr_on_stream = False    # … and the livestream is showing it
         self._is_mirror = False        # external screen mirrored (→ closeup)
+        self._ivr_requests: list[dict] = []   # coach requests of the replay on air
+        # what ivr.html shows (GET /ivr-info): the same badge text as the main overlay
+        self.ivr_info: dict = dict(IVR_BADGE_DEFAULT)
         self._current_scene: Optional[str] = None
+        # Highlights plugin (core_context["highlights"]), looked up when needed:
+        # it can be attached / restarted after this automation starts.
+        self.highlights: Callable[[], object] = lambda: None
 
     # ------------------------------------------------------------------ settings shorthands
 
@@ -108,14 +160,29 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
 
     def _switch_scene(self, scene_key: str, transition_key: str):
         """Transition is chosen together with the switch it applies to."""
+        self._switch_to(self._scene(scene_key), transition_key, scene_key)
+
+    def _switch_to(self, scene_name: str, transition_key: str, scene_key: Optional[str] = None):
         if not self.obs:
             return
         try:
+            if self._program_scene() == scene_name:
+                # already there (e.g. the highlights' stinger back just went to
+                # main): a second transition would cut the first one short
+                self._current_scene = scene_key
+                return
             self.obs.set_transition(self._transition(transition_key))
-            self.obs.set_scene(self._scene(scene_key))
+            self.obs.set_scene(scene_name)
             self._current_scene = scene_key
         except Exception as exc:
-            self.logger.error(f"OBS switch to '{scene_key}' failed", exception=exc)
+            self.logger.error(f"OBS switch to '{scene_name}' failed", exception=exc)
+
+    def _program_scene(self) -> Optional[str]:
+        call = getattr(self.obs, "try_call", None)
+        if not callable(call):
+            return None
+        r = call("GetCurrentProgramScene") or {}
+        return r.get("currentProgramSceneName") or r.get("sceneName")
 
     async def _clear_temp_widgets(self):
         await self._reset_widgets(_TEMP_WIDGET_IDS)
@@ -133,16 +200,18 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
             self._intro_task.cancel()
         self._intro_task = None
 
-    async def _drop_ivr_from_stream(self, reason: str):
+    async def _drop_ivr_from_stream(self, reason: str) -> bool:
         """The fight moved on while IVR was still on air (replay_closed missed,
-        IVR crashed…): take IVR off the stream before the next flow runs."""
+        IVR crashed…): take IVR off the stream before the next flow runs.
+        True when IVR was on air (the scoreboard it hid must come back)."""
         if not self._ivr_on_stream:
-            return
+            return False
         self.logger.warning(f"IVR still on stream but {reason} — leaving the IVR scene.")
         self._ivr_on_stream = False
         await self._reset_widgets(["widget-ivr"])
         await self._emit("hide_ivr")
         self._switch_scene("main", "stinger")
+        return True
 
     def shutdown(self):
         """Cancel every background task (called on extension teardown)."""
@@ -188,6 +257,7 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
         """Fired manually by the operator to kick off a session."""
         await self._drop_ivr_from_stream("tournament (re)started")
         self._set_phase(PHASE_IDLE, active=False)
+        self._full_names_shown = False
         self._cancel_intro()
         self.trigger_pre_pre_fight()
 
@@ -195,19 +265,40 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
         """Both mch + at1 received — new fighters loaded."""
         await self._drop_ivr_from_stream("a new fight was loaded")
         self._set_phase(PHASE_PRE_FIGHT, active=False)
+        self._full_names_shown = False
         self._cancel_intro()
         self.trigger_pre_fight(data)
 
+    async def on_sensor_test_start(self, data: dict):
+        """Hardware (sensor) test before the fight: previous results / name bars."""
+        if self._phase != PHASE_PRE_FIGHT or self._match_active or self._ivr_on_stream:
+            return
+        self._sensor_test_done = asyncio.Event()
+        self._cancel_intro()
+        self._intro_task = asyncio.create_task(self._run_test_intro(self._sensor_test_done))
+
+    async def on_sensor_test_end(self, data: dict):
+        self._sensor_test_done.set()
+
     async def on_start_fight(self, data: dict):
-        """Fight clock has started."""
+        """Fight clock has started: nothing more over the fight (the
+        previous results / name bars of the sensor test go now)."""
         self._match_active = True
-        self.trigger_start_fight()
+        self._cancel_intro()
 
     async def on_start_round(self, data: dict):
         """New round started (clk packet while not in fight/init)."""
         await self._drop_ivr_from_stream("the round started")
         self._set_phase(PHASE_ROUND, active=True)
-        self.trigger_start_round()
+        # Gen2 / Gen3 parsers send no round number: the flag decides, the
+        # round (universal parser) only guards a missed NEW_FIGHT.
+        try:
+            later_round = int((data or {}).get("round") or 1) > 1
+        except (TypeError, ValueError):
+            later_round = False
+        first = not self._full_names_shown and not later_round
+        self._full_names_shown = True
+        self.trigger_start_round(first=first)
 
     async def on_start_break(self, data: dict):
         """Round ended (brk packet)."""
@@ -235,7 +326,19 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
                 f"— not shown on the livestream."
             )
             return
+        # On air only for a coach's request (a request button in the IVR app);
+        # not for the unofficial review, the replay key or a core command.
+        requests = [r for r in (data or {}).get("requests") or []
+                    if r.get("side") in ("blue", "red")]
+        if not requests:
+            self.logger.info("IVR replay opened without a coach request — not shown on the livestream.")
+            return
+        self._ivr_requests = requests
         self._ivr_on_stream = True
+        # IVR-scene overlay: not delayed, so it is right the moment OBS
+        # switches to the replay.
+        self.ivr_info = ivr_badge_text(requests)
+        await self._emit("ivr_info", {"event": "update", "data": self.ivr_info})
         self._cancel_intro()
         self.logger.info("IVR replay opened → IVR broadcast flow.")
         self.trigger_start_ivr()
@@ -354,28 +457,36 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
         finally:
             await self._emit("hide_previous_results")
 
-    async def _start_fight_flow(self):
-        self.logger.info("Flow: start-fight")
-        # Only the temporary widgets — a full reset here raced the start-round
-        # flow (same packet) and could hide the scoreboard it just showed.
-        await self._reset_widgets(_ROUND_RESET_IDS)
-
-        history = await self._resolve_history()
-        has_previous = bool(history and (history["blue_history"] or history["red_history"]))
-
-        if has_previous:
-            self.logger.info("Previous fights found — showing previous-results instead of fighter bars.")
-            await self._show_previous_results(history)
-        else:
-            await self._show_for("show_fighter_bars", "hide_fighter_bars", 6)
-
-    async def _run_intro(self):
+    async def _run_test_intro(self, done: asyncio.Event):
+        """Sensor test before the fight — the only moment for these widgets
+        (during the fight they would cover it): the athletes' previous
+        results when there are any, else the name bars while the test runs
+        (at least _TEST_BARS_MIN_S). Shares the intro slot: the fight start,
+        a new fight, IVR, the win or troubleshoot cancel it, and whatever is
+        shown always hides (finally)."""
         try:
-            await self._start_fight_flow()
+            history = await self._resolve_history()
+            if history and (history["blue_history"] or history["red_history"]):
+                self.logger.info("Flow: sensor test → previous results")
+                await self._show_previous_results(history)
+                return
+            self.logger.info("Flow: sensor test → athlete name bars")
+            await self._emit("show_fighter_bars")
+            try:
+                started = time.monotonic()
+                try:
+                    await asyncio.wait_for(done.wait(), timeout=_TEST_BARS_MAX_S)
+                except asyncio.TimeoutError:
+                    pass
+                left = _TEST_BARS_MIN_S - (time.monotonic() - started)
+                if left > 0:
+                    await asyncio.sleep(left)
+            finally:
+                await self._emit("hide_fighter_bars")
         except asyncio.CancelledError:
             pass
         except Exception as exc:
-            self.logger.error("Start-fight flow failed", exception=exc)
+            self.logger.error("Sensor-test flow failed", exception=exc)
 
     async def _resolve_history(self, timeout: float = 5.0) -> Optional[dict]:
         task = self._history_task
@@ -408,35 +519,122 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
 
         return {"blue": blue, "blue_history": blue_history, "red": red, "red_history": red_history}
 
-    async def _start_round_flow(self):
-        self.logger.info("Flow: start-round")
+    async def _start_round_flow(self, first: bool = True):
+        """Full names on the scoreboard only at the start of the fight; the
+        later rounds come back straight in the compact (short-name) form."""
+        self.logger.info(f"Flow: start-round ({'first' if first else 'next'})")
         await self._reset_widgets(_ROUND_RESET_IDS)
+        await self._emit("uncompact_scoreboard" if first else "compact_scoreboard")
         await self._emit("hide_break")
         await self._emit("show_scoreboard")
-        await asyncio.sleep(8)
-        await self._emit("compact_scoreboard")
+        if first:
+            await asyncio.sleep(_FULL_NAMES_S)
+            await self._emit("compact_scoreboard")
 
-    async def _post_round_flow(self):
+    async def _post_round_flow(self, highlights: Optional[asyncio.Task] = None):
+        """Break: scoreboard collapses to the break clock, the round stats,
+        then the highlights. The scoreboard stays compact, so the next round
+        does not come back with the full names."""
         self.logger.info("Flow: post-round")
-        await self._reset_widgets(_ROUND_RESET_IDS)
-        await self._emit("show_break")
-        await asyncio.sleep(4)
-        await self._emit("uncompact_scoreboard")
-        await self._show_for("show_round_results", "hide_round_results", 10)
+        if highlights is None:
+            # cut / slow-motion work still running may finish during the stats
+            highlights = self._prepare_highlights("round", ready_in=_POST_ROUND_S)
+        try:
+            await self._reset_widgets(_ROUND_RESET_IDS)
+            await self._emit("show_break")
+            await asyncio.sleep(4)
+            await self._show_for("show_round_results", "hide_round_results", 10)
+            await self._play_highlights(highlights)
+        finally:
+            if highlights and not highlights.done():
+                highlights.cancel()
 
     async def _post_fight_flow(self):
         self.logger.info("Flow: post-fight")
-        await self._reset_widgets(None)
-        await asyncio.sleep(2)
-        await self._show_for("show_win", "hide_win", 8)
-        await self._post_round_flow()
+        highlights = self._prepare_highlights("fight", ready_in=_POST_FIGHT_S + _POST_ROUND_S)
+        try:
+            await self._reset_widgets(None)
+            await asyncio.sleep(2)
+            await self._show_for("show_win", "hide_win", 8)
+            await self._post_round_flow(highlights)
+        finally:
+            if highlights and not highlights.done():
+                highlights.cancel()
+
+    # ------------------------------------------------------------------ highlights
+
+    def _prepare_highlights(self, scope: str, ready_in: float) -> Optional[asyncio.Task]:
+        hl = self.highlights()
+        if not hl or not hl.s.enabled:
+            return None
+        return asyncio.create_task(hl.prepare(scope, ready_by=time.monotonic() + ready_in))
+
+    async def _play_highlights(self, prepared: Optional[asyncio.Task]):
+        """After the stats: the reel on the highlights scene, then the stinger
+        back to the fight — at the end of the reel, `return_before_break_end_s`
+        before the break ends, or when this flow is cancelled (new round, new
+        fight, IVR…: the scene switch back is synchronous, before the next flow)."""
+        hl = self.highlights()
+        if prepared is None or hl is None:
+            return
+        try:
+            reel = await prepared
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.logger.error("Highlights reel could not be prepared", exception=exc)
+            return
+        if reel is None:
+            return
+        # the stats hide on stream only after the overlay's Render Delay; then a breath
+        gap = hl.stats_gap() if hasattr(hl, "stats_gap") else getattr(hl.s, "gap_after_stats_s", 0.0)
+        if gap:
+            await asyncio.sleep(gap)
+
+        def time_to_go_back() -> bool:
+            if reel.scope != "round":
+                return False
+            left = hl.break_seconds_left()
+            return left is not None and left <= hl.s.return_before_break_end_s
+
+        if time_to_go_back() or self._current_scene not in (None, "main"):
+            hl.discard(reel)
+            return
+        try:
+            hl.cue(reel)
+        except Exception as exc:
+            self.logger.error("Highlights reel could not be loaded in OBS", exception=exc)
+            hl.discard(reel)
+            return
+        # OBS took the file but did not open it → an empty scene on air
+        wait_loaded = getattr(hl, "wait_loaded", None)
+        if wait_loaded and not await wait_loaded(reel):
+            hl.discard(reel)
+            return
+        self.logger.info(f"Flow: highlights ({reel.scope}, {len(reel.clips)} clips)")
+        self._switch_to(hl.s.obs_scene_highlights, "stinger", "highlights")
+        try:
+            await hl.play(reel, stop_when=time_to_go_back)
+        finally:
+            if self._current_scene == "highlights":
+                self._switch_scene("main", "stinger")
 
     async def _start_ivr_flow(self):
-        self.logger.info("Flow: start-IVR")
+        badge = ivr_badge_text(self._ivr_requests)
+        self.logger.info(f"Flow: start-IVR ({badge['title']}: {badge['sub']})")
+        await self._emit("ivr_update", {"event": "update", "data": badge})
         await asyncio.sleep(2)
-        await self._show_for("show_ivr", "hide_ivr", 5)
-        # Mirrored already when the replay opened → straight to the closeup.
-        self._switch_scene("ivr_closeup" if self._is_mirror else "ivr", "stinger")
+        # The main overlay runs behind the scene switch (OBS render delay,
+        # synced with the camera), so its badge is hidden only AFTER the
+        # switch: it never disappears before the transition. In the IVR scene
+        # it lies exactly on the identical badge of ivr.html (same spot).
+        try:
+            await self._emit("show_ivr")
+            await asyncio.sleep(7)
+            # Mirrored already when the replay opened → straight to the closeup.
+            self._switch_scene("ivr_closeup" if self._is_mirror else "ivr", "stinger")
+        finally:
+            await self._emit("hide_ivr")
 
     async def _ivr_view_flow(self, closeup: bool):
         target = "ivr_closeup" if closeup else "ivr"
@@ -444,6 +642,7 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
         # Between the two IVR scenes: move. Coming from main (banner still
         # running, cancelled by this flow): stinger, like the normal entry.
         transition = "move" if self._current_scene in _IVR_SCENES else "stinger"
+        # (A cancelled start-IVR flow has hidden its badge in its finally.)
         self._switch_scene(target, transition)
 
     async def _post_ivr_flow(self):
@@ -460,8 +659,8 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
             await self._emit("show_scoreboard")
             await self._emit("compact_scoreboard")
         elif self._phase == PHASE_BREAK:
+            await self._emit("compact_scoreboard")
             await self._emit("show_scoreboard")
-            await self._emit("uncompact_scoreboard")
             await self._emit("show_break")
 
     async def _message_broadcast_flow(self, message: str):
@@ -502,12 +701,8 @@ class TkStrikeStreamAutomation(BaseAutomationEngine):
     def trigger_pre_fight(self, data):
         self.start_killable_flow(self._pre_fight_flow(data))
 
-    def trigger_start_fight(self):
-        self._cancel_intro()
-        self._intro_task = asyncio.create_task(self._run_intro())
-
-    def trigger_start_round(self):
-        self.start_killable_flow(self._start_round_flow())
+    def trigger_start_round(self, first: bool = True):
+        self.start_killable_flow(self._start_round_flow(first))
 
     def trigger_post_round(self):
         self.start_killable_flow(self._post_round_flow())

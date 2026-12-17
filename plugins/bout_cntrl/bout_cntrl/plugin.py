@@ -1,5 +1,6 @@
 import asyncio
 import os
+from core.infrastructure.no_cache_static_files import NoCacheStaticFiles
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -51,7 +52,7 @@ class BoutCntrlPlugin(BasePlugin):
 
     def get_router(self) -> APIRouter:
         static_dir = os.path.join(os.path.dirname(__file__), "static")
-        self._router.mount("/box_control", StaticFiles(directory=static_dir, html=True), name="box_control")
+        self._router.mount("/box_control", NoCacheStaticFiles(directory=static_dir, html=True), name="box_control")
         return self._router
 
     def _setup_routes(self):

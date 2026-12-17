@@ -16,6 +16,9 @@ class TkStrikeExternalScreenPlugin(BasePlugin):
 
     Bus events consumed:
         ivr.toggle_external_screen — IVR's toggle_external_screen_key → toggle mirroring
+        ivr.stop_mirroring        — IVR replay closed with the key → back to extended
+        ivr.replay_closed         — replay hidden (key, core command…) → back to extended
+        ivr.disconnected          — IVR app gone → back to extended
         screen.cmd.enable         — activate the screen
         screen.cmd.disable        — deactivate the screen
         screen.cmd.toggle         — flip active state
@@ -69,10 +72,24 @@ class TkStrikeExternalScreenPlugin(BasePlugin):
                 ("screen.cmd.toggle_mirror", self._cmd_toggle_mirror),
                 # IVR app: operator pressed toggle_external_screen_key
                 ("ivr.toggle_external_screen", self._cmd_toggle_mirror),
+                # The replay is hidden (key, command, IVR gone) → the coaches stop
+                # seeing the IVR screen. Every way of closing, not only the key:
+                # the IVR app asks only when IT thinks the screen is mirrored.
+                ("ivr.stop_mirroring", self._cmd_stop_mirroring),
+                ("ivr.replay_closed", self._cmd_stop_mirroring),
+                ("ivr.disconnected", self._cmd_stop_mirroring),
                 # After GStreamer rebuilds with the screen extension, move the window
                 ("gstreamer.pipeline.rebuilt", self._on_pipeline_rebuilt),
             ]
             bus.subscribe_many(self._subscriptions)
+        # The display may still be mirrored from before a core restart: start
+        # from the real state, not from "not mirrored".
+        s = self._settings()
+        if await asyncio.to_thread(DisplayManager.is_mirrored, s.external_display):
+            self.is_mirror = True
+            self.logger.info(f"{s.external_display} is mirrored (left over) — state synced.")
+            if bus:
+                await bus.publish("screen.mirror_changed", {"is_mirror": True})
         self.logger.info("TkStrike External Screen Manager ready.")
 
     async def stop(self) -> None:
@@ -106,8 +123,12 @@ class TkStrikeExternalScreenPlugin(BasePlugin):
                 await self._enable()
         return self.is_active
 
-    async def toggle_mirror(self) -> bool:
+    async def toggle_mirror(self, only_if_mirrored: bool = False) -> bool:
+        """only_if_mirrored: switch back to extended, never into mirroring
+        (checked under the lock, so it can't race a toggle in flight)."""
         async with self._screen_lock:
+            if only_if_mirrored and not self.is_mirror:
+                return self.is_mirror
             if not self.is_active:
                 self.logger.info("Mirror toggle ignored — external screen is off.")
                 return self.is_mirror
@@ -122,6 +143,28 @@ class TkStrikeExternalScreenPlugin(BasePlugin):
             await bus.publish("screen.mirror_changed", {"is_mirror": self.is_mirror})
         return self.is_mirror
 
+    async def stop_mirroring(self) -> bool:
+        """Back to extended if the display is mirrored. Decided by the REAL
+        display state (xrandr), not the remembered flag: after a core restart
+        the flag says "not mirrored" while the screen still is. Never turns
+        mirroring on. True when it switched."""
+        async with self._screen_lock:
+            s = self._settings()
+            mirrored = await asyncio.to_thread(DisplayManager.is_mirrored, s.external_display)
+            if not mirrored and not self.is_mirror:
+                return False
+            if mirrored:
+                await DisplayManager.async_setup_extended(s.main_display, s.external_display)
+                self.logger.info("Replay hidden → external screen back to extended (mirroring stopped).")
+            self.is_mirror = False
+            if self.is_active:
+                # extended again: the window goes back to the external workspace
+                self._schedule_move(s)
+        bus = self.core_context.get("event_bus")
+        if bus:
+            await bus.publish("screen.mirror_changed", {"is_mirror": False})
+        return mirrored
+
     # ------------------------------------------------------------------ bus command handlers
 
     async def _cmd_enable(self, _: dict):
@@ -135,6 +178,9 @@ class TkStrikeExternalScreenPlugin(BasePlugin):
 
     async def _cmd_toggle_mirror(self, _: dict):
         await self.toggle_mirror()
+
+    async def _cmd_stop_mirroring(self, _: dict):
+        await self.stop_mirroring()
 
     async def _on_pipeline_rebuilt(self, data: dict):
         """Schedule window move only when our extension is present in the rebuilt pipeline."""

@@ -25,6 +25,7 @@ class IVRSettings(BaseModel):
     # format the GStreamer core writes to shm (gstreamer_core.plugin.SHM_*), or
     # the recorder misreads the raw frames. The IVR plugin pushes those values.
     stop_delay_s:   float = Field(default=10.0,                description="Stop recording this many seconds after the winner is decided")
+    replay_start_from_end_s: float = Field(default=10.0, ge=0, description="A replay opens this many seconds before the end of the recording")
     camera_count:   int  = Field(default=1,                    description="Number of recording cameras")
     delete_records: bool = Field(default=True,                 description="Wipe old recordings on new session start")
     auto_record:    bool = Field(default=False,                description="Start recording automatically on launch")

@@ -10,6 +10,41 @@ const SCORE_TYPES = {
 };
 const EVENT_FLASH_MS = 3000;
 
+// TkStrike win types (wmh packet, "2-1 PTF") → what the winner widget says.
+const WIN_TYPES = {
+    ptf: 'FINAL SCORE',
+    ptg: 'POINT GAP',
+    gdp: 'GOLDEN POINT',
+    sup: 'SUPERIORITY',
+    rsc: 'REFEREE STOPS CONTEST',
+    pun: 'PUNITIVE DECLARATION',
+    dsq: 'DISQUALIFICATION',
+    wdr: 'WITHDRAWAL',
+};
+
+function winReason(type) {
+    const code = String(type ?? '').trim().toLowerCase();
+    if (!code) return 'WINNER';
+    return WIN_TYPES[code] ?? code.toUpperCase();
+}
+
+/** "seniors_men_under_38kg" → "Seniors M -38kg". Kept here, not in the
+ *  core data-binder.js: a browser holding an older cached core module must
+ *  not break the whole overlay. */
+function categoryShort(category) {
+    return formatters.category(category)
+        .replace(/\bMen\b/g, 'M')
+        .replace(/\bWomen\b/g, 'W');
+}
+
+/** Scoreboard header: "Seniors M -38kg Final" (short category + round name). */
+function categoryLabel(data) {
+    return [categoryShort(data.category), data.title]
+        .map((part) => String(part ?? '').trim())
+        .filter(Boolean)
+        .join(' ');
+}
+
 function flashEventBox(container, pType, durationMs = EVENT_FLASH_MS) {
     const info = SCORE_TYPES[String(pType)];
     if (!container || !info) return;
@@ -95,6 +130,7 @@ export const taekwondoPlugin = {
             prepareData: (data) => ({
                 ...data,
                 id_formatted: formatters.matchId(data.match_id ?? data.id),
+                category_label: categoryLabel(data),
             }),
         },
         {
@@ -108,6 +144,7 @@ export const taekwondoPlugin = {
             prepareData: (data) => ({
                 ...data,
                 id_formatted: formatters.matchId(data.match_id ?? data.id),
+                category_label: categoryLabel(data),
             }),
             onUpdate: (el, data, prepared) => {
                 const round = prepared.round ?? 1;
@@ -201,7 +238,8 @@ export const taekwondoPlugin = {
                     win_name: winner.name || '',
                     win_flag2: winner.flag2 || '',
                     win_flag3: winner.flag3 || '',
-                    win_score: data.win_score
+                    win_score: data.win_score,
+                    win_reason: winReason(data.win_type),
                 };
             },
         },
@@ -210,6 +248,24 @@ export const taekwondoPlugin = {
             selector: '#widget-ivr',
             events: { show: 'show_ivr', hide: 'hide_ivr' },
             bindsData: false,
+            // Who asked and why: {"title": "BLUE COACH REQUESTS VIDEO REPLAY",
+            // "sub": "FALLING DOWN"} — sent by the core before show_ivr.
+            customEvents: {
+                ivr_update: (w, payload) => {
+                    const d = payload?.data;
+                    if (!d) return;
+                    const title = w.el.querySelector('.replay-title');
+                    const sub = w.el.querySelector('.replay-sub');
+                    if (title && d.title) title.textContent = d.title;
+                    if (sub && d.sub) sub.textContent = d.sub;
+                    // VR square: corner colour of who asked (orange when both)
+                    const flag = w.el.querySelector('.replay-flag');
+                    if (flag) {
+                        flag.classList.remove('bg-warn', 'bg-blue', 'bg-red');
+                        flag.classList.add(d.color === 'blue' || d.color === 'red' ? `bg-${d.color}` : 'bg-warn');
+                    }
+                },
+            },
         },
     ],
 };

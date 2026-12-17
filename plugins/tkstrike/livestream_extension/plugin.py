@@ -1,4 +1,5 @@
 import os
+from core.infrastructure.no_cache_static_files import NoCacheStaticFiles
 from sqlite3 import dbapi2
 from fastapi import APIRouter
 from fastapi.staticfiles import StaticFiles
@@ -57,6 +58,8 @@ class TkStrikeLivestreamExtension(BaseLivestreamExtension):
         tournament_id = tournament.id if tournament else None
 
         self.automation = TkStrikeStreamAutomation(obs_adapter, broadcaster, settings, self.logger, db=db, tournament_id=tournament_id)
+        # Highlights plugin (optional): played in the breaks / after the fight
+        self.automation.highlights = lambda: self.core_context.get("highlights")
 
         if bus:
             self._subscriptions = [
@@ -67,6 +70,8 @@ class TkStrikeLivestreamExtension(BaseLivestreamExtension):
                 ("scoreboard.RED_SCORE",   self.automation.on_red_scored),
                 # Fight lifecycle (all Daedo state engine events)
                 ("scoreboard.NEW_FIGHT",      self.automation.on_new_fight),
+                ("scoreboard.SENSOR_TEST_START", self.automation.on_sensor_test_start),
+                ("scoreboard.SENSOR_TEST_END",   self.automation.on_sensor_test_end),
                 ("scoreboard.START_FIGHT",    self.automation.on_start_fight),
                 ("scoreboard.START_ROUND",    self.automation.on_start_round),
                 ("scoreboard.START_BREAK",    self.automation.on_start_break),
@@ -128,6 +133,11 @@ class TkStrikeLivestreamExtension(BaseLivestreamExtension):
                 await bus.publish("system.troubleshoot", {})
             return {"triggered": True}
 
+        @router.get("/ivr-info", summary="What the IVR-scene overlay (ivr.html) shows now")
+        async def ivr_info():
+            from plugins.tkstrike.livestream_extension.automation import IVR_BADGE_DEFAULT
+            return self.automation.ivr_info if self.automation else IVR_BADGE_DEFAULT
+
         @router.post("/youtube-subscribe", summary="Operator: manually trigger subscribe widget")
         async def youtube_subscribe():
             if self.automation:
@@ -135,5 +145,5 @@ class TkStrikeLivestreamExtension(BaseLivestreamExtension):
             return {"triggered": True}
 
         static_dir = "ui/livestream"
-        router.mount("/overlay", StaticFiles(directory=static_dir, html=True), name="tkd_overlay")
+        router.mount("/overlay", NoCacheStaticFiles(directory=static_dir, html=True), name="tkd_overlay")
         return router

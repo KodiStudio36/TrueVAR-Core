@@ -2,6 +2,7 @@ from core.adapters.local_json_settings_adapter import LocalJSONSettingsAdapter
 import uvicorn
 import webbrowser
 import socketio
+import asyncio
 import time
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
@@ -14,7 +15,7 @@ from core.use_cases.system_orchestrator import SystemOrchestrator
 from core.adapters.structured_logger_adapter import StructuredLoggerAdapter
 
 # Routers
-from core.infrastructure.routers import api_router, ui_router, plugin_router
+from core.infrastructure.routers import api_router, ui_router, plugin_router, system_check_router
 from core.log_hub import get_log_router
 
 # 1. Initialize Adapters
@@ -46,9 +47,12 @@ async def lifespan(app: FastAPI):
     app.state.sio = sio
 
     Thread(target=open_browser, daemon=True).start()
-    
+    # System check runs by itself ~45 s after every boot (dashboard shows it)
+    auto_check = asyncio.create_task(system_check_router.auto_check_loop(app))
+
     yield 
     print("[Lifespan] Shutting down Web Server...")
+    auto_check.cancel()
     await orchestrator.shutdown_system()
 
 # 4. FastAPI Setup
@@ -58,6 +62,7 @@ app = FastAPI(title="TrueVAR Core", lifespan=lifespan)
 app.include_router(ui_router.router)
 app.include_router(api_router.router)
 app.include_router(plugin_router.router)
+app.include_router(system_check_router.router)   # /api/system/check
 app.include_router(get_log_router())   # dashboard log console (/api/system/logs)
 
 combined_app = socketio.ASGIApp(sio, other_asgi_app=app)

@@ -14,6 +14,14 @@ sudo reboot
 bash ~/Documents/TrueVAR-Core/deploy/check_fixes.sh
 ```
 
+**System check** — finds what is wrong on a unit (cables, cameras, capture card, audio devices / silence, OBS
+settings, overlays, encoder, displays, USB, disk…) and says how to fix it. Dashboard: **System Check** button
+(it also runs by itself ~45 s after every boot; reports in `logs/system_check/`). Before boot, from a terminal:
+
+```bash
+cd ~/Documents/TrueVAR-Core && .venv/bin/python -m core.system_check --problems
+```
+
 `setup_new_unit.sh` installs all packages (+ yay, `obs-gstreamer`, `obs-move-transition`), sets GDM auto-login into i3,
 NetworkManager only, zram, clones TrueVAR-IVR and shuttle-go, installs the dotfiles from `deploy/dotfiles/`, builds the
 Core venv from `requirements.txt`, runs `apply_fixes.sh`, and restores the backup. It is safe to run again.

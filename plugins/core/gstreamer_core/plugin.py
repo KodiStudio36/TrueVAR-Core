@@ -6,7 +6,7 @@ import gi
 from fastapi import APIRouter
 from core.log_hub import log_hub
 from plugins.base_plugin import BasePlugin
-from plugins.core.gstreamer_core.settings import CameraSettings
+from plugins.core.gstreamer_core.settings import CameraSettings, camera_rtsp_url
 from plugins.core.gstreamer_core.pipeline_manager import PipelineManager
 
 gi.require_version("Gst", "1.0")
@@ -235,7 +235,7 @@ class GStreamerCorePlugin(BasePlugin):
         for idx, ip in enumerate(settings.camera_ips, start=1):
             # A full URL (e.g. a test stream "rtsp://127.0.0.1:8554/cam1") is used as-is;
             # a plain IP keeps the real-camera URL exactly as before.
-            url = ip if ip.startswith("rtsp://") else f"rtsp://admin:TaekwondoVAR@{ip}:554"
+            url = camera_rtsp_url(ip)
             decoder = self._pipeline_manager.get_decoder(idx, settings, "vah264dec")
             # Debug source must be live: a non-live videotestsrc runs as fast as the
             # CPU allows and was only held to 30 fps by back-pressure from the

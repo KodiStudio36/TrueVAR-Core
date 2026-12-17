@@ -25,7 +25,7 @@
         data-exit-ms="400">
         <div class="header-grid" style="display:grid;grid-template-columns:auto auto 1fr;height:36px;">
             <div class="chip-id" data-bind="id_formatted">103</div>
-            <div class="chip-label" data-bind-format="category:category">Seniors Men -68kg</div>
+            <div class="chip-label" data-bind="category_label">Seniors M -68kg Final</div>
         </div>
         <!-- <div class="row-wrapper with-color">
             <div class="color-bar bg-green"></div>
@@ -38,7 +38,7 @@
     </div>
 
     <!-- LIVE SCOREBOARD (State Morphable) -->
-    <div class="anchor-top-left is-hidden" id="widget-scoreboard-system" data-anim="corner" data-enter-ms="1500"
+    <div class="anchor-top-left is-hidden" id="widget-scoreboard-system" data-anim="corner" data-enter-ms="1800"
         data-exit-ms="400">
 
         <!-- 1. HEADER SWITCHER -->
@@ -46,7 +46,7 @@
             <div class="chip-id" data-bind="id_formatted">003</div>
             <div class="chip-label-switcher">
                 <!-- Normal Match Label -->
-                <div class="chip-label match-label" data-bind-format="category:category">Seniors Men -68kg</div>
+                <div class="chip-label match-label" data-bind="category_label">Seniors M -68kg Final</div>
                 <!-- Break Timer Label (Hidden by default) -->
                 <div class="chip-label break-label">BREAK <span data-bind="clk" style="margin-left:6px;">0:59</span>
                 </div>
@@ -230,7 +230,7 @@
                     <div class="res-country" data-bind-format="win_flag3:upper">KOR</div>
                     <img class="flag-sm" data-bind-img="win_flag2" src="https://flagcdn.com/w40/kr.png" alt="">
                     <div class="res-name" data-bind="win_name">Park Taejoon</div>
-                    <div class="res-round">WINNER</div>
+                    <div class="res-round" data-bind="win_reason">WINNER</div>
                     <div class="res-score"></div>
                     <div class="res-outcome" data-bind="win_score">2-0</div>
                 </div>

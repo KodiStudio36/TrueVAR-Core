@@ -1,3 +1,4 @@
+from core.infrastructure.no_cache_static_files import NoCacheStaticFiles
 from fastapi import APIRouter
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel as PydanticBody
@@ -102,5 +103,5 @@ class PoomsaeLivestreamExtension(BaseLivestreamExtension):
             return {"triggered": True, "message": body.message}
 
         # Same overlay folder as kyorugi — open /api/poomsae/overlay/poomsae.html
-        router.mount("/overlay", StaticFiles(directory="ui/livestream", html=True), name="pms_overlay")
+        router.mount("/overlay", NoCacheStaticFiles(directory="ui/livestream", html=True), name="pms_overlay")
         return router
